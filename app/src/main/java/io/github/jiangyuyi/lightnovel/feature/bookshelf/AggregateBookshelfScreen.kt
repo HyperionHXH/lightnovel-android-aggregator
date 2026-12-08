@@ -2,38 +2,43 @@ package io.github.jiangyuyi.lightnovel.feature.bookshelf
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ScrollableTabRow
-import androidx.compose.material3.Tab
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.Surface
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -76,7 +81,6 @@ fun AggregateBookshelfScreen(
     val visibleSources = visibleBookshelfSources(state)
     val results = interleaveBookshelfResults(visibleSources, state.updatedBooks)
     val allLoaded = visibleSources.isNotEmpty() && visibleSources.all { it.loaded }
-    val selectedTabIndex = if (state.downloadedOnly) 1 else 0
     val updateSummary = bookshelfUpdateSummary(state)
     var deleteTarget by remember { mutableStateOf<OfflineBookRecord?>(null) }
     var directoryTarget by remember { mutableStateOf<NovelKey?>(null) }
@@ -164,49 +168,76 @@ fun AggregateBookshelfScreen(
 
     LaunchedEffect(Unit) { viewModel.onScreenShown() }
 
+    val errorSources = visibleSources.filter { it.errorMessage != null }
+
     RefreshableLazyColumn(
         isRefreshing = visibleSources.any { it.loading || it.refreshing },
         onRefresh = viewModel::refresh,
         modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
-            TopAppBar(
-                title = { Text(title) },
-                navigationIcon = {
-                    onBack?.let { back ->
-                        IconButton(onClick = back) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                TopAppBar(
+                    title = { Text(title) },
+                    navigationIcon = {
+                        onBack?.let { back ->
+                            IconButton(onClick = back) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                            }
+                        }
+                    },
+                    actions = {
+                        if (!state.downloadedOnly && state.updatedBooks.isNotEmpty()) {
+                            TextButton(onClick = viewModel::markAllUpdatesSeen) { Text("全部标为已读") }
+                        }
+                    },
+                )
+                if (showTabs) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            listOf("全部" to !state.downloadedOnly, "已下载" to state.downloadedOnly).forEachIndexed { index, (label, selected) ->
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            if (index == 0) viewModel.selectAll() else viewModel.selectDownloaded()
+                                        },
+                                    color = if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0f),
+                                    shadowElevation = if (selected) 1.dp else 0.dp,
+                                    shape = RoundedCornerShape(8.dp),
+                                ) {
+                                    Text(
+                                        text = label,
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
+                            }
                         }
                     }
-                },
-                actions = {
-                    if (!state.downloadedOnly && state.updatedBooks.isNotEmpty()) {
-                        TextButton(onClick = viewModel::markAllUpdatesSeen) { Text("全部标为已读") }
-                    }
-                },
-            )
-            if (showTabs) {
-                ScrollableTabRow(selectedTabIndex = selectedTabIndex, edgePadding = 10.dp) {
-                    Tab(
-                        selected = !state.downloadedOnly,
-                        onClick = viewModel::selectAll,
-                        text = { Text("全部") },
-                    )
-                    Tab(
-                        selected = state.downloadedOnly,
-                        onClick = viewModel::selectDownloaded,
-                        text = { Text("已下载") },
+                }
+                if (title == "下载与导出") {
+                    val directory = viewModel.downloadDirectory.collectAsStateWithLifecycle().value
+                    Text(
+                        "保存位置：${downloadDirectoryLabel(directory)}",
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            }
-            if (title == "下载与导出") {
-                val directory = viewModel.downloadDirectory.collectAsStateWithLifecycle().value
-                Text(
-                    "保存位置：${downloadDirectoryLabel(directory)}",
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
         exportMessage?.let { message ->
@@ -222,7 +253,7 @@ fun AggregateBookshelfScreen(
             item(key = "epub-export-progress") {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("正在导出章节 $completed/$total", modifier = Modifier.weight(1f))
                     IconButton(onClick = { exportJob?.cancel() }) {
@@ -238,43 +269,27 @@ fun AggregateBookshelfScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
                         color = MaterialTheme.colorScheme.secondaryContainer,
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(10.dp),
                     ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text("发现 ${summary.totalBooks} 本书有更新")
-                            Text(
-                                summary.bySource.joinToString("、") { group ->
-                                    "${group.sourceName} ${group.count} 本"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        visibleSources.forEach { source ->
-            if (source.errorMessage != null) {
-                item(key = "error-${source.descriptor.id}") {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            "${source.descriptor.displayName}：${source.errorMessage}",
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            IconButton(onClick = viewModel::refresh) {
-                                Icon(Icons.Filled.Refresh, contentDescription = "重试")
-                            }
-                            if (source.errorKind == SourceErrorKind.AUTHENTICATION) {
-                                TextButton(onClick = onAccounts) { Text("前往登录") }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text(
+                                    "发现 ${summary.totalBooks} 本书有更新",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                                Text(
+                                    summary.bySource.joinToString("、") { group ->
+                                        "${group.sourceName} ${group.count} 本"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
+                                )
                             }
                         }
                     }
@@ -316,7 +331,7 @@ fun AggregateBookshelfScreen(
                 )
             }
             state.sourceOptions.isEmpty() -> item { EmptyPane("没有支持书架的在线来源") }
-            allLoaded && results.isEmpty() && visibleSources.none { it.errorMessage != null } -> {
+            allLoaded && results.isEmpty() && errorSources.isEmpty() -> {
                 item { EmptyPane("书架还是空的，去发现喜欢的作品吧") }
             }
             else -> items(
@@ -333,6 +348,21 @@ fun AggregateBookshelfScreen(
                     onClick = { onBook(result.novel.key) },
                     modifier = Modifier.padding(horizontal = 14.dp),
                     metadataLoading = visibleSources.any { result.novel.key in it.pendingMetadata },
+                )
+            }
+        }
+
+        if (!state.downloadedOnly && errorSources.isNotEmpty()) {
+            items(
+                items = errorSources,
+                key = { source -> "error-${source.descriptor.id}" },
+            ) { source ->
+                CompactSourceStatusBanner(
+                    sourceName = source.descriptor.displayName,
+                    message = source.errorMessage.orEmpty(),
+                    requiresAuth = source.errorKind == SourceErrorKind.AUTHENTICATION,
+                    onRetry = viewModel::refresh,
+                    onAccounts = onAccounts,
                 )
             }
         }
@@ -397,6 +427,53 @@ fun AggregateBookshelfScreen(
                 startExport(record, format)
             },
         )
+    }
+}
+
+@Composable
+private fun CompactSourceStatusBanner(
+    sourceName: String,
+    message: String,
+    requiresAuth: Boolean,
+    onRetry: () -> Unit,
+    onAccounts: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+        color = if (requiresAuth) {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+        } else {
+            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
+        },
+        shape = RoundedCornerShape(10.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    sourceName,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (requiresAuth) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
+                )
+                Text(
+                    message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (requiresAuth) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (requiresAuth) {
+                TextButton(onClick = onAccounts) { Text("前往登录") }
+            }
+            IconButton(onClick = onRetry, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Filled.Refresh, contentDescription = "重试", modifier = Modifier.size(18.dp))
+            }
+        }
     }
 }
 

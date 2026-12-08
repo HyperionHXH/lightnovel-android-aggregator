@@ -28,14 +28,14 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -201,6 +201,8 @@ fun SourceReaderScreen(
                     onNextChapter = viewModel::next,
                     onProgress = { index -> viewModel.saveProgress((index - 1).coerceAtLeast(0), progressBlockCount) },
                     onToggleControls = viewModel::toggleControls,
+                    onCatalog = onCatalog,
+                    onTextSettings = { viewModel.showTextSettings(true) },
                     controlsVisible = state.controlsVisible,
                     showProgressBar = state.preferences.showProgressBar,
                     volumePagingEnabled = volumePagingEnabled,
@@ -269,46 +271,51 @@ fun SourceReaderScreen(
         }
 
         if (state.controlsVisible && !state.loading && (state.error == null || chapter != null)) {
-            TopAppBar(
-                title = {
-                    Text(
-                        chapter?.chapter?.title ?: "阅读",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", tint = colors.text)
+            Surface(
+                modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
+                color = readerControlPanelColor(colors.background).copy(alpha = 0.97f),
+                contentColor = colors.text,
+            ) {
+                Column(modifier = Modifier.statusBarsPadding()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", tint = colors.text)
+                        }
+                        Text(
+                            chapter?.chapter?.title ?: "阅读",
+                            modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        IconButton(onClick = { menuVisible = true }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "阅读菜单", tint = colors.text)
+                        }
                     }
-                },
-                actions = {
-                    IconButton(onClick = { menuVisible = true }) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "阅读菜单", tint = colors.text)
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = readerControlPanelColor(colors.background),
-                    titleContentColor = colors.text,
-                    navigationIconContentColor = colors.text,
-                    actionIconContentColor = colors.text,
-                ),
-            )
+                    HorizontalDivider(color = colors.text.copy(alpha = 0.1f))
+                }
+            }
         }
 
         if (state.preferences.mode == io.github.jiangyuyi.lightnovel.core.model.ReaderMode.SCROLL &&
-            state.controlsVisible && state.preferences.showProgressBar && chapter != null
+            state.controlsVisible && !state.loading && chapter != null
         ) {
-            ReaderProgressBar(
-                label = "${chapter.chapter.title} · 已读 ${(scrollScrubValue * 100).roundToInt().coerceIn(0, 100)}%",
-                value = scrollScrubValue,
-                background = colors.background,
-                contentColor = colors.text,
-                onValueChange = {
+            ReaderBottomBar(
+                showProgressBar = state.preferences.showProgressBar,
+                progressLabel = "${chapter.chapter.title} · 已读 ${(scrollScrubValue * 100).roundToInt().coerceIn(0, 100)}%",
+                progressValue = scrollScrubValue,
+                onProgressChange = {
                     scrollScrubbing = true
                     scrollScrubValue = it
                 },
-                onValueChangeFinished = {
+                onProgressChangeFinished = {
                     val targetBlock = (scrollScrubValue * progressBlockCount).roundToInt().coerceIn(0, progressBlockCount)
                     scrollScrubbing = false
                     listScope.launch {
@@ -316,6 +323,14 @@ fun SourceReaderScreen(
                         listState.scrollToItem((targetBlock + scrollBoundaryOffset + 1).coerceIn(0, maxIndex))
                     }
                 },
+                hasPreviousChapter = chapter.previousChapterKey != null,
+                hasNextChapter = chapter.nextChapterKey != null,
+                onPreviousChapter = viewModel::previous,
+                onNextChapter = viewModel::next,
+                onCatalog = onCatalog,
+                onTextSettings = { viewModel.showTextSettings(true) },
+                background = colors.background,
+                contentColor = colors.text,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
@@ -331,9 +346,9 @@ fun SourceReaderScreen(
             background = colors.background,
             contentColor = colors.text,
             onDismiss = { menuVisible = false },
-            onCatalog = onCatalog,
+            onCatalog = null,
             onSettings = { viewModel.showSettings(true) },
-            onTextSettings = { viewModel.showTextSettings(true) },
+            onTextSettings = null,
             onRetry = state.error?.let { viewModel::retry },
             onToggleProgressBar = {
                 viewModel.updatePreferences { it.copy(showProgressBar = !it.showProgressBar) }
@@ -379,6 +394,8 @@ internal fun SourcePagedReader(
     onNextChapter: () -> Unit,
     onProgress: (Int) -> Unit,
     onToggleControls: () -> Unit,
+    onCatalog: () -> Unit = {},
+    onTextSettings: () -> Unit = {},
     controlsVisible: Boolean,
     showProgressBar: Boolean,
     volumePagingEnabled: Boolean,
@@ -541,25 +558,32 @@ internal fun SourcePagedReader(
                 pageContent = { pageIndex -> pageContent(pageIndex - pageOffset) },
             )
         }
-        if (controlsVisible && showProgressBar) {
+        if (controlsVisible) {
             val visiblePage = (if (cardMode) pagerState.currentPage else pagerState.settledPage - pageOffset)
                 .coerceIn(0, pages.lastIndex.coerceAtLeast(0))
-            ReaderProgressBar(
-                label = "$chapterTitle · 第 ${visiblePage + 1} / ${pages.size.coerceAtLeast(1)} 页",
-                value = scrubValue,
-                background = colors.background,
-                contentColor = colors.text,
-                onValueChange = {
+            ReaderBottomBar(
+                showProgressBar = showProgressBar,
+                progressLabel = "$chapterTitle · 第 ${visiblePage + 1} / ${pages.size.coerceAtLeast(1)} 页",
+                progressValue = scrubValue,
+                onProgressChange = {
                     scrubbing = true
                     scrubValue = it
                 },
-                onValueChangeFinished = {
+                onProgressChangeFinished = {
                     val target = if (pages.size <= 1) 0 else (scrubValue * pages.lastIndex).roundToInt()
                     scrubbing = false
                     val pagerTarget = target.coerceIn(0, pages.lastIndex.coerceAtLeast(0)) + pageOffset
                     if (cardMode) pagerState.requestScrollToPage(pagerTarget)
                     else pagerScope.launch { pagerState.scrollToPage(pagerTarget) }
                 },
+                hasPreviousChapter = hasPreviousChapter,
+                hasNextChapter = hasNextChapter,
+                onPreviousChapter = onPreviousChapter,
+                onNextChapter = onNextChapter,
+                onCatalog = onCatalog,
+                onTextSettings = onTextSettings,
+                background = colors.background,
+                contentColor = colors.text,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }

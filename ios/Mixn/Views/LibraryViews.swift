@@ -231,12 +231,15 @@ func accountRevisionSignature(_ app: AppStore) -> String {
 
 struct NovelCoverView: View {
     let novel: Novel
-    var width: CGFloat = 66
+    var width: CGFloat = 72
     var body: some View {
         AsyncImage(url: novel.coverURL) { image in image.resizable().scaledToFill() } placeholder: {
-            ZStack { Color.secondary.opacity(0.12); Image(systemName: "book.closed").font(.title2).foregroundColor(.secondary) }
+            ZStack { Color.secondary.opacity(0.12); Image(systemName: "book.closed").font(.title3).foregroundColor(.secondary) }
         }
-        .frame(width: width, height: width * 1.42).clipped().cornerRadius(7)
+        .frame(width: width, height: width * 1.42)
+        .clipped()
+        .cornerRadius(8)
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.primary.opacity(0.08), lineWidth: 0.5))
         .accessibilityHidden(true)
     }
 }
@@ -249,27 +252,68 @@ struct NovelCardView: View {
         Group {
             if metadataLoading {
                 HStack(alignment: .top, spacing: 12) {
-                    RoundedRectangle(cornerRadius: 7).fill(Color.secondary.opacity(0.12)).frame(width: 66, height: 94)
-                    VStack(alignment: .leading, spacing: 10) {
-                        RoundedRectangle(cornerRadius: 4).fill(Color.secondary.opacity(0.12)).frame(height: 22)
-                        RoundedRectangle(cornerRadius: 4).fill(Color.secondary.opacity(0.12)).frame(width: 110, height: 14)
-                        RoundedRectangle(cornerRadius: 4).fill(Color.secondary.opacity(0.12)).frame(height: 14)
-                        RoundedRectangle(cornerRadius: 4).fill(Color.secondary.opacity(0.12)).frame(height: 14)
+                    RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.12)).frame(width: 72, height: 102)
+                    VStack(alignment: .leading, spacing: 8) {
+                        RoundedRectangle(cornerRadius: 4).fill(Color.secondary.opacity(0.12)).frame(height: 19)
+                        RoundedRectangle(cornerRadius: 4).fill(Color.secondary.opacity(0.12)).frame(width: 118, height: 13)
+                        RoundedRectangle(cornerRadius: 4).fill(Color.secondary.opacity(0.12)).frame(height: 13)
+                        RoundedRectangle(cornerRadius: 4).fill(Color.secondary.opacity(0.12)).frame(height: 13)
                     }
                 }.accessibilityElement(children: .ignore).accessibilityLabel("正在加载书籍信息")
             } else {
                 HStack(alignment: .top, spacing: 12) {
                     NovelCoverView(novel: novel)
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack { Text(novel.title).font(.headline).lineLimit(2); if updated { Text("更新").font(.caption).foregroundColor(.orange) } }
-                        Text(novel.authors.isEmpty ? "作者未知" : novel.authors.joined(separator: " / ")).font(.caption).foregroundColor(.secondary).frame(minHeight: 18, alignment: .leading)
-                        Text(novel.key.source.title).font(.caption2).foregroundColor(.secondary)
-                        if let unread = novel.unreadCount, unread > 0 { Text("未读 \(unread) 章").font(.caption).foregroundColor(.orange) }
-                        if !novel.synopsis.isEmpty { Text(novel.synopsis).font(.subheadline).foregroundColor(.secondary).lineLimit(2) }
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(novel.title)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundColor(.primary)
+                                .lineLimit(2)
+                            if updated {
+                                Text("更新")
+                                    .font(.caption2.weight(.medium))
+                                    .foregroundColor(.orange)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(Color.orange.opacity(0.14))
+                                    .clipShape(Capsule())
+                            }
+                        }
+                        HStack(spacing: 6) {
+                            Text(novel.authors.isEmpty ? "作者未知" : novel.authors.joined(separator: " / "))
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                                .lineLimit(1)
+                            Text(novel.key.source.title)
+                                .font(.caption2.weight(.medium))
+                                .foregroundColor(.accentColor)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 1.5)
+                                .background(Color.accentColor.opacity(0.12))
+                                .clipShape(Capsule())
+                                .fixedSize()
+                            if let unread = novel.unreadCount, unread > 0 {
+                                Text("未读 \(unread) 章")
+                                    .font(.caption2.weight(.medium))
+                                    .foregroundColor(.orange)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 1.5)
+                                    .background(Color.orange.opacity(0.14))
+                                    .clipShape(Capsule())
+                                    .fixedSize()
+                            }
+                        }
+                        if !novel.synopsis.isEmpty {
+                            Text(novel.synopsis)
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                                .lineLimit(3)
+                                .padding(.top, 1)
+                        }
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-        }.frame(minHeight: 112).padding(.vertical, 5)
+        }.frame(minHeight: 106).padding(.vertical, 3)
     }
 }
 
@@ -296,25 +340,49 @@ struct DiscoverView: View {
     var body: some View {
         List {
             Section {
-                HStack {
-                    ForEach(SourceID.allCases) { source in
-                        Button { selectedSource = source } label: {
-                            Text(source.title).fontWeight(selectedSource == source ? .bold : .regular).frame(maxWidth: .infinity)
-                        }.buttonStyle(.bordered).tint(selectedSource == source ? .accentColor : .secondary)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 6) {
+                        ForEach(SourceID.allCases) { source in
+                            let selected = selectedSource == source
+                            Button { selectedSource = source } label: {
+                                Text(source.title)
+                                    .font(.subheadline.weight(selected ? .semibold : .regular))
+                                    .foregroundColor(selected ? .accentColor : .secondary)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 7)
+                                    .background(selected ? Color.accentColor.opacity(0.15) : Color.secondary.opacity(0.08))
+                                    .cornerRadius(8)
+                            }
+                            .buttonStyle(.plain)
                             .accessibilityIdentifier("discover.source.\(source.rawValue)")
+                        }
                     }
-                }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack {
-                        ForEach(app.source(selectedSource).feeds) { item in
-                            Button { selectedFeeds[selectedSource] = item } label: { Text(item.title).padding(.horizontal, 7) }
-                                .buttonStyle(.bordered).tint(feed == item ? .accentColor : .secondary)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(app.source(selectedSource).feeds) { item in
+                                let selected = feed == item
+                                Button { selectedFeeds[selectedSource] = item } label: {
+                                    Text(item.title)
+                                        .font(.footnote.weight(selected ? .semibold : .regular))
+                                        .foregroundColor(selected ? .white : .primary)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 6)
+                                        .background(selected ? Color.accentColor : Color.secondary.opacity(0.1))
+                                        .clipShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
                                 .accessibilityIdentifier("discover.feed.\(item.rawValue)")
+                            }
                         }
                     }
                 }
+                .listRowInsets(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
             }
-            Section(header: Text("\(selectedSource.title) · \(feed.title)")) {
+            Section(header: HStack {
+                Text(feed.title)
+                Spacer()
+                if !state.items.isEmpty { Text("\(state.items.count) 本").font(.caption2).foregroundColor(.secondary) }
+            }) {
                 if let error = state.error { InlineSourceError(message: error) { Task { await load() } } }
                 if let error = state.metadataError { InlineSourceError(message: error) { Task { await load() } } }
                 if let error = app.sourceErrors[selectedSource] { InlineSourceError(message: error); NavigationLink("来源账户", destination: AccountView(sourceID: selectedSource)) }
@@ -493,23 +561,43 @@ private struct ShelfContentView: View {
                     }
                 }
             } else {
-                ForEach(SourceID.allCases) { source in
-                    Section(header: Text(source.title)) {
-                        if !(app.sessions[source]?.loggedIn ?? app.source(source).session.loggedIn) {
-                            NavigationLink("登录\(source.title)查看书架", destination: AccountView(sourceID: source)).accessibilityIdentifier("shelf.login.\(source.rawValue)")
-                        } else {
-                            if model.loading.contains(source) { ProgressView("同步书架…") }
-                            if let error = model.errors[source] { InlineSourceError(message: error) { Task { await model.load(source, app: app) } } }
-                            if let error = cards.state(source.rawValue).metadataError { InlineSourceError(message: error) { cards.replace(channel: source.rawValue, items: model.items[source] ?? [], source: app.source(source), app: app) } }
-                            ForEach(cards.state(source.rawValue).items) { novel in
-                                if cards.state(source.rawValue).pending.contains(novel.id) { NovelCardView(novel: novel, metadataLoading: true) }
-                                else {
-                                    NavigationLink(destination: BookDetailView(key: novel.key)) { NovelCardView(novel: novel, updated: library.updated.contains(novel.id)) }
-                                        .accessibilityIdentifier("book.\(novel.id)")
-                                        .swipeActions { Button(role: .destructive) { removeTarget = novel } label: { Label("移出书架", systemImage: "bookmark.slash") } }
-                                }
+                let signedInSources = SourceID.allCases.filter { app.sessions[$0]?.loggedIn ?? app.source($0).session.loggedIn }
+                let signedOutSources = SourceID.allCases.filter { !(app.sessions[$0]?.loggedIn ?? app.source($0).session.loggedIn) }
+                ForEach(signedInSources) { source in
+                    let sourceItems = cards.state(source.rawValue).items
+                    Section(header: HStack {
+                        Text(source.title)
+                        Spacer()
+                        if !sourceItems.isEmpty { Text("\(sourceItems.count) 本").font(.caption2).foregroundColor(.secondary) }
+                    }) {
+                        if model.loading.contains(source) && sourceItems.isEmpty { ProgressView("同步书架…") }
+                        if let error = model.errors[source] { InlineSourceError(message: error) { Task { await model.load(source, app: app) } } }
+                        if let error = cards.state(source.rawValue).metadataError { InlineSourceError(message: error) { cards.replace(channel: source.rawValue, items: model.items[source] ?? [], source: app.source(source), app: app) } }
+                        ForEach(sourceItems) { novel in
+                            if cards.state(source.rawValue).pending.contains(novel.id) { NovelCardView(novel: novel, metadataLoading: true) }
+                            else {
+                                NavigationLink(destination: BookDetailView(key: novel.key)) { NovelCardView(novel: novel, updated: library.updated.contains(novel.id)) }
+                                    .accessibilityIdentifier("book.\(novel.id)")
+                                    .swipeActions { Button(role: .destructive) { removeTarget = novel } label: { Label("移出书架", systemImage: "bookmark.slash") } }
                             }
-                            if !model.loading.contains(source) && model.errors[source] == nil && (model.items[source] ?? []).isEmpty { Text("书架暂无作品").foregroundColor(.secondary) }
+                        }
+                        if !model.loading.contains(source) && model.errors[source] == nil && (model.items[source] ?? []).isEmpty { Text("书架暂无作品").foregroundColor(.secondary) }
+                    }
+                }
+                if !signedOutSources.isEmpty {
+                    Section(header: Text("来源账号")) {
+                        ForEach(signedOutSources) { source in
+                            NavigationLink(destination: AccountView(sourceID: source)) {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "person.crop.circle.badge.plus").foregroundColor(.accentColor)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(source.title).font(.subheadline.weight(.medium))
+                                        Text("登录后同步在线书架").font(.caption).foregroundColor(.secondary)
+                                    }
+                                    Spacer()
+                                    Text("去登录").font(.caption.weight(.medium)).foregroundColor(.accentColor)
+                                }.padding(.vertical, 2)
+                            }.accessibilityIdentifier("shelf.login.\(source.rawValue)")
                         }
                     }
                 }
@@ -521,7 +609,7 @@ private struct ShelfContentView: View {
                 NavigationLink(destination: Group { if let key = offlineBookKey { BookDetailView(key: key) } }, isActive: Binding(get: { offlineBookKey != nil }, set: { if !$0 { offlineBookKey = nil } })) { EmptyView() }
                 NavigationLink(destination: Group { if let key = offlineDetailsKey { OfflineDownloadDetailView(library: library, key: key) } }, isActive: Binding(get: { offlineDetailsKey != nil }, set: { if !$0 { offlineDetailsKey = nil } })) { EmptyView() }
             }.hidden())
-            .toolbar { if !downloadedOnly { Button("标记更新已读") { do { try library.markAllUpdatesSeen() } catch { message = error.localizedDescription } } } }
+            .toolbar { if !downloadedOnly && !library.updated.isEmpty { Button("标记更新已读") { do { try library.markAllUpdatesSeen() } catch { message = error.localizedDescription } } } }
             .task {
                 if !downloadedOnly {
                     for source in SourceID.allCases where model.items[source] != nil { cards.replace(channel: source.rawValue, items: model.items[source] ?? [], source: app.source(source), app: app) }

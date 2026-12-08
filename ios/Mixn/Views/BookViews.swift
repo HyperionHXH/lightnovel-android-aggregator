@@ -254,30 +254,95 @@ private struct BookDetailContentView: View {
             if let error = model.detailError { Section { InlineSourceError(message: error) { Task { await model.loadDetail(app: app) } } } }
             if let novel = novel {
                 Section {
-                    HStack(alignment: .top, spacing: 15) {
-                        NovelCoverView(novel: novel, width: 100)
-                        VStack(alignment: .leading, spacing: 7) {
-                            Text(novel.key.source.title).font(.caption).foregroundColor(.secondary)
-                            Text(novel.title).font(.title3.bold()).accessibilityIdentifier("detail.title")
-                            Text(novel.authors.isEmpty ? "作者未知" : novel.authors.joined(separator: " / ")).font(.subheadline).foregroundColor(.secondary)
-                            Text("\(novel.volumeCount) 卷 · \(novel.chapterCount) 章").font(.caption).foregroundColor(.secondary)
-                            if novel.wordCount > 0 { Text("\(novel.wordCount.formatted()) 字").font(.caption) }
-                            if let score = novel.score { Label(String(format: "%.1f", score), systemImage: "star.fill").foregroundColor(.orange) }
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(alignment: .top, spacing: 14) {
+                            NovelCoverView(novel: novel, width: 98)
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(novel.key.source.title)
+                                    .font(.caption2.weight(.medium))
+                                    .foregroundColor(.accentColor)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(Color.accentColor.opacity(0.12))
+                                    .clipShape(Capsule())
+                                Text(novel.title)
+                                    .font(.headline.weight(.bold))
+                                    .lineLimit(3)
+                                    .accessibilityIdentifier("detail.title")
+                                Text(novel.authors.isEmpty ? "作者未知" : novel.authors.joined(separator: " / "))
+                                    .font(.subheadline)
+                                    .foregroundColor(.secondary)
+                                    .lineLimit(2)
+                                Text("\(novel.volumeCount) 卷 · \(novel.chapterCount) 章")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                HStack(spacing: 10) {
+                                    if novel.wordCount > 0 {
+                                        Text("\(novel.wordCount.formatted()) 字").font(.caption).foregroundColor(.secondary)
+                                    }
+                                    if let score = novel.score {
+                                        Label(String(format: "%.1f", score), systemImage: "star.fill").font(.caption.weight(.medium)).foregroundColor(.orange)
+                                    }
+                                }
+                            }.frame(maxWidth: .infinity, alignment: .leading)
+                        }
+
+                        Button { startReading() } label: {
+                            HStack(spacing: 8) {
+                                if model.starting {
+                                    ProgressView().tint(.white)
+                                } else {
+                                    Image(systemName: "book.fill")
+                                }
+                                Text(progress == nil ? "开始阅读" : "继续阅读（\(progress?.percent ?? 0)%）")
+                                    .fontWeight(.semibold)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(model.starting)
+                        .accessibilityIdentifier("detail.read")
+
+                        HStack(spacing: 10) {
+                            if app.source(model.key.source).session.loggedIn {
+                                Button { Task { await model.toggleShelf(app: app) } } label: {
+                                    HStack(spacing: 6) {
+                                        if model.shelfLoading { ProgressView() }
+                                        else { Image(systemName: model.inShelf == true ? "bookmark.fill" : "bookmark") }
+                                        Text(model.inShelf == true ? "移出书架" : "加入书架").lineLimit(1)
+                                    }
+                                    .font(.subheadline)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 4)
+                                }
+                                .buttonStyle(.bordered)
+                                .disabled(model.shelfLoading)
+                                .accessibilityIdentifier("detail.shelf")
+                            }
+                            Button { Task { await model.download(app: app) } } label: {
+                                HStack(spacing: 6) {
+                                    if downloadActive { ProgressView() }
+                                    else { Image(systemName: offline?.bookComplete == true ? "checkmark.circle.fill" : "arrow.down.circle") }
+                                    Text(downloadActive ? "下载中" : offline?.bookComplete == true ? "全书已下载" : "下载全书").lineLimit(1)
+                                }
+                                .font(.subheadline)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 4)
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(downloadActive || offline?.bookComplete == true)
+                            .accessibilityIdentifier("detail.download")
                         }
                     }
-                    Button { startReading() } label: {
-                        HStack { Label(progress == nil ? "开始阅读" : "继续阅读（\(progress?.percent ?? 0)%）", systemImage: "book"); Spacer(); if model.starting { ProgressView() } }
-                    }.disabled(model.starting).accessibilityIdentifier("detail.read")
-                    if app.source(model.key.source).session.loggedIn {
-                        Button { Task { await model.toggleShelf(app: app) } } label: {
-                            HStack { Label(model.inShelf == true ? "移出书架" : "加入书架", systemImage: model.inShelf == true ? "bookmark.fill" : "bookmark"); Spacer(); if model.shelfLoading { ProgressView() } }
-                        }.disabled(model.shelfLoading).accessibilityIdentifier("detail.shelf")
-                    } else { NavigationLink("登录\(model.key.source.title)管理书架", destination: AccountView(sourceID: model.key.source)).accessibilityIdentifier("detail.login") }
+                    .padding(.vertical, 4)
+                    if !app.source(model.key.source).session.loggedIn {
+                        NavigationLink("登录\(model.key.source.title)管理书架", destination: AccountView(sourceID: model.key.source))
+                            .font(.subheadline)
+                            .accessibilityIdentifier("detail.login")
+                    }
                     if let error = model.shelfError { InlineSourceError(message: error) { Task { await model.loadShelf(app: app) } } }
-                    Button { Task { await model.download(app: app) } } label: {
-                        HStack { Label(downloadActive ? "下载中 / 等待网络" : offline?.bookComplete == true ? "全书已下载" : "下载全书 / 补全离线", systemImage: offline?.bookComplete == true ? "checkmark.circle.fill" : "arrow.down.circle"); Spacer(); if downloadActive { ProgressView() } }
-                    }.disabled(downloadActive || offline?.bookComplete == true).accessibilityIdentifier("detail.download")
-                    OfflineControlsView(library: library, key: model.key)
+                    if offline != nil { OfflineControlsView(library: library, key: model.key) }
                 }
                 Section {
                     Picker("书籍内容", selection: $selectedTab) { Text("简介").tag(0); Text("章节").tag(1) }.pickerStyle(.segmented).accessibilityIdentifier("detail.tabs")
@@ -328,16 +393,45 @@ private struct BookDetailContentView: View {
             if let error = model.volumesError { InlineSourceError(message: error) { Task { await model.loadVolumes(app: app) } } }
             if model.volumesLoading && model.volumes.isEmpty { ProgressView("加载目录…") }
             ForEach(model.volumes) { volume in
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 10) {
                         Button { Task { await model.toggle(volume, app: app) } } label: {
-                            HStack { Image(systemName: model.expanded.contains(volume.id) ? "chevron.down" : "chevron.right"); VStack(alignment: .leading) { Text(volume.title).font(.headline); Text(offline?.volumeSummary(volume) ?? "未下载").font(.caption).foregroundColor(.secondary).accessibilityIdentifier("volume.downloadStatus.\(volume.id)") }; Spacer(); Text("\(volume.chapterCount) 章").font(.caption).foregroundColor(.secondary) }
-                                .contentShape(Rectangle())
+                            HStack(spacing: 8) {
+                                Image(systemName: model.expanded.contains(volume.id) ? "chevron.down" : "chevron.right")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundColor(.secondary)
+                                    .frame(width: 14)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(volume.title)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundColor(.primary)
+                                        .lineLimit(2)
+                                    HStack(spacing: 6) {
+                                        Text("\(volume.chapterCount) 章")
+                                            .font(.caption)
+                                            .foregroundColor(.secondary)
+                                        Text("·")
+                                            .font(.caption)
+                                            .foregroundColor(.secondary)
+                                        Text(offline?.volumeSummary(volume) ?? "未下载")
+                                            .font(.caption)
+                                            .foregroundColor(offline?.volumeComplete(volume) == true ? .green : .secondary)
+                                            .accessibilityIdentifier("volume.downloadStatus.\(volume.id)")
+                                    }
+                                }
+                                Spacer(minLength: 4)
+                            }
+                            .contentShape(Rectangle())
                         }.buttonStyle(.plain).accessibilityIdentifier("volume.\(volume.id)")
-                        Button { Task { await model.download(app: app, volume: volume) } } label: { Image(systemName: offline?.volumeComplete(volume) == true ? "checkmark.circle.fill" : "arrow.down.circle") }.disabled(downloadActive || offline?.volumeComplete(volume) == true).accessibilityLabel(offline?.volumeComplete(volume) == true ? "\(volume.title)已下载" : "下载\(volume.title)").accessibilityIdentifier("volume.download.\(volume.id)")
+                        Button { Task { await model.download(app: app, volume: volume) } } label: {
+                            Image(systemName: offline?.volumeComplete(volume) == true ? "checkmark.circle.fill" : "arrow.down.circle")
+                                .font(.body)
+                                .foregroundColor(offline?.volumeComplete(volume) == true ? .green : .accentColor)
+                                .frame(width: 32, height: 32)
+                        }.disabled(downloadActive || offline?.volumeComplete(volume) == true).accessibilityLabel(offline?.volumeComplete(volume) == true ? "\(volume.title)已下载" : "下载\(volume.title)").accessibilityIdentifier("volume.download.\(volume.id)")
                     }
                     if model.expanded.contains(volume.id) { chapterRows(volume) }
-                }.padding(.vertical, 5)
+                }.padding(.vertical, 3)
             }
             if model.volumesMore { Button { Task { await model.loadVolumes(app: app, append: true) } } label: { if model.volumesLoading { ProgressView() } else { Text("加载更多分卷") } }.disabled(model.volumesLoading).accessibilityIdentifier("detail.moreVolumes") }
             if !model.volumesLoading && model.volumes.isEmpty && model.volumesError == nil { Text("来源暂无目录").foregroundColor(.secondary) }
@@ -347,14 +441,31 @@ private struct BookDetailContentView: View {
         let state = model.chapters[volume.id] ?? BookDetailModel.ChaptersState()
         if let error = state.error { InlineSourceError(message: error) { Task { await model.loadChapters(volume, app: app) } } }
         ForEach(state.items) { chapter in
-            Divider()
+            Divider().opacity(0.6)
             Button { open(chapter) } label: {
-                HStack(alignment: .top) {
-                    Text(chapter.title).foregroundColor(progress?.chapterKey == chapter.key ? .accentColor : .primary).frame(maxWidth: .infinity, alignment: .leading)
-                    if chapter.locked { Label(chapter.coinPrice.map { "\($0)" } ?? "", systemImage: "lock.fill").foregroundColor(.orange).font(.caption) }
-                    Text(offline?.chapterStatus(chapter) ?? (chapter.locked ? "已锁定" : "未下载")).font(.caption).foregroundColor(offline?.downloadedChapterIDs.contains(chapter.id) == true ? .green : .secondary).accessibilityIdentifier("chapter.downloadStatus.\(chapter.id)")
-                    if chapter.wordCount > 0 { Text("\(chapter.wordCount) 字").font(.caption).foregroundColor(.secondary) }
-                }.padding(.vertical, 4).contentShape(Rectangle())
+                let status = offline?.chapterStatus(chapter) ?? (chapter.locked ? "已锁定" : "未下载")
+                let downloaded = offline?.downloadedChapterIDs.contains(chapter.id) == true
+                HStack(alignment: .center, spacing: 8) {
+                    Text(chapter.title)
+                        .font(.subheadline)
+                        .foregroundColor(progress?.chapterKey == chapter.key ? .accentColor : .primary)
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if chapter.locked {
+                        Label(chapter.coinPrice.map { "\($0)" } ?? "", systemImage: "lock.fill")
+                            .foregroundColor(.orange)
+                            .font(.caption2)
+                    }
+                    Text(status)
+                        .font(.caption2)
+                        .foregroundColor(downloaded ? .green : .secondary)
+                        .accessibilityIdentifier("chapter.downloadStatus.\(chapter.id)")
+                    if chapter.wordCount > 0 {
+                        Text("\(chapter.wordCount) 字")
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                    }
+                }.padding(.vertical, 5).padding(.leading, 22).contentShape(Rectangle())
             }.buttonStyle(.plain).disabled(model.unlocking).accessibilityIdentifier("chapter.\(chapter.id)").accessibilityValue(offline?.chapterStatus(chapter) ?? (chapter.locked ? "已锁定" : "未下载"))
         }
         if state.loading { ProgressView("加载章节…") }

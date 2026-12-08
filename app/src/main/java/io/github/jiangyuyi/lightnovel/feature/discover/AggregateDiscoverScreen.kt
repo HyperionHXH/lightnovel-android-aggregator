@@ -1,5 +1,6 @@
 package io.github.jiangyuyi.lightnovel.feature.discover
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -7,16 +8,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.ScrollableTabRow
-import androidx.compose.material3.Tab
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -24,15 +28,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.jiangyuyi.lightnovel.core.source.NovelKey
 import io.github.jiangyuyi.lightnovel.core.source.DiscoverFeed
+import io.github.jiangyuyi.lightnovel.core.source.NovelKey
 import io.github.jiangyuyi.lightnovel.core.source.SourceErrorKind
 import io.github.jiangyuyi.lightnovel.core.ui.EmptyPane
-import io.github.jiangyuyi.lightnovel.core.ui.SourceNovelCard
 import io.github.jiangyuyi.lightnovel.core.ui.RefreshableLazyColumn
+import io.github.jiangyuyi.lightnovel.core.ui.SourceNovelCard
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,59 +59,108 @@ fun AggregateDiscoverScreen(
         onRefresh = viewModel::refresh,
         onLoadMore = viewModel::loadMore,
         modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
-            TopAppBar(
-                title = { Text("发现") },
-                actions = {
-                    IconButton(onClick = onSearch) {
-                        Icon(Icons.Filled.Search, contentDescription = "搜索")
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                TopAppBar(
+                    title = { Text("发现") },
+                    actions = {
+                        IconButton(onClick = onSearch) {
+                            Icon(Icons.Filled.Search, contentDescription = "搜索")
+                        }
+                    },
+                )
+                if (state.sourceOptions.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                            shape = RoundedCornerShape(10.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(3.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                state.sourceOptions.forEach { source ->
+                                    val selected = state.selectedSourceId == source.descriptor.id
+                                    Surface(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable { viewModel.selectSource(source.descriptor.id) },
+                                        color = if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0f),
+                                        shadowElevation = if (selected) 1.dp else 0.dp,
+                                        shape = RoundedCornerShape(8.dp),
+                                    ) {
+                                        Text(
+                                            text = source.descriptor.displayName,
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (results.isNotEmpty()) {
+                            Text(
+                                "${results.size} 本",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
-                },
-            )
-            ScrollableTabRow(
-                selectedTabIndex = state.sourceOptions.indexOfFirst {
-                    it.descriptor.id == state.selectedSourceId
-                }.coerceAtLeast(0),
-                edgePadding = 10.dp,
-            ) {
-                state.sourceOptions.forEach { source ->
-                    Tab(
-                        selected = state.selectedSourceId == source.descriptor.id,
-                        onClick = { viewModel.selectSource(source.descriptor.id) },
-                        text = { Text(source.descriptor.displayName) },
-                    )
                 }
-            }
-            if (state.feeds.isNotEmpty()) {
-                ScrollableTabRow(
-                    selectedTabIndex = state.feeds.indexOf(state.selectedFeed).coerceAtLeast(0),
-                    edgePadding = 10.dp,
-                ) {
-                    state.feeds.forEach { feed ->
-                        Tab(
-                            selected = state.selectedFeed == feed,
-                            onClick = { viewModel.selectFeed(feed) },
-                            text = { Text(feed.label) },
-                        )
+                if (state.feeds.isNotEmpty()) {
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(state.feeds, key = { it.name }) { feed ->
+                            FilterChip(
+                                selected = state.selectedFeed == feed,
+                                onClick = { viewModel.selectFeed(feed) },
+                                label = { Text(feed.label) },
+                            )
+                        }
                     }
                 }
             }
         }
 
         state.sources.forEach { source ->
-            item(key = "header-${source.descriptor.id}") {
-                DiscoverSourceHeader(source)
-            }
             if (source.errorMessage != null) {
                 item(key = "error-${source.descriptor.id}") {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
+                        shape = RoundedCornerShape(10.dp),
                     ) {
-                        Text(source.errorMessage, color = MaterialTheme.colorScheme.error)
-                        if (source.errorKind == SourceErrorKind.AUTHENTICATION) {
-                            TextButton(onClick = onAccounts) { Text("前往登录") }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                source.errorMessage,
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                            if (source.errorKind == SourceErrorKind.AUTHENTICATION) {
+                                TextButton(onClick = onAccounts) { Text("前往登录") }
+                            }
                         }
                     }
                 }
@@ -139,7 +195,7 @@ fun AggregateDiscoverScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (source.loadingMore) {
-                        CircularProgressIndicator(modifier = Modifier.padding(end = 8.dp), strokeWidth = 2.dp)
+                        CircularProgressIndicator(modifier = Modifier.padding(end = 8.dp).size(18.dp), strokeWidth = 2.dp)
                         Text("正在加载更多", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
                         TextButton(onClick = viewModel::loadMore) { Text("加载更多") }
@@ -157,33 +213,12 @@ fun AggregateDiscoverScreen(
                 Text(
                     if (fixedSnapshot) "官网固定榜单已全部加载，共 ${source.items.size} 本"
                     else "已加载完官网内容，共 ${source.items.size} 本",
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun DiscoverSourceHeader(source: DiscoverSourceUiState) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            source.descriptor.displayName,
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-        )
-        if (source.items.isNotEmpty()) {
-            Text(
-                "${source.items.size} 本",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }

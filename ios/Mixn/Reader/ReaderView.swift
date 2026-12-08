@@ -364,39 +364,63 @@ private struct ReaderScreen: View {
         return chapter.title + "\n" + (chapter.coinPrice.map { "需要 \($0) 枚硬币，确认后将向来源发送购买请求。" } ?? "确认后将向来源发送解锁请求，费用以来源账户为准。")
     }
     private var topControls: some View {
-        HStack(spacing: 12) {
-            Button { state.flush(app: app, novel: novel); dismiss() } label: { Image(systemName: "chevron.left").frame(width: 32, height: 40) }.accessibilityLabel("返回")
-            VStack(alignment: .leading, spacing: 3) {
-                Text(state.content?.chapter.title ?? novel.title).font(.headline).lineLimit(1)
-                Text(state.content?.volumeTitle ?? novel.title).font(.caption).lineLimit(1).opacity(0.7)
-            }
-            Spacer(minLength: 0)
-            Button { panel = .menu } label: { Image(systemName: "ellipsis").frame(width: 40, height: 40) }.accessibilityLabel("阅读菜单").accessibilityIdentifier("reader.menu")
-        }.padding(.horizontal, 12).padding(.vertical, 3).background(preferences.reader.theme.background.opacity(0.98))
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Button { state.flush(app: app, novel: novel); dismiss() } label: { Image(systemName: "chevron.left").frame(width: 34, height: 38) }.accessibilityLabel("返回")
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(state.content?.chapter.title ?? novel.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    if let volumeTitle = state.content?.volumeTitle, !volumeTitle.isEmpty {
+                        Text(volumeTitle).font(.caption2).lineLimit(1).opacity(0.68)
+                    }
+                }
+                Spacer(minLength: 0)
+                Button { panel = .menu } label: { Image(systemName: "ellipsis").frame(width: 38, height: 38) }.accessibilityLabel("阅读菜单").accessibilityIdentifier("reader.menu")
+            }.padding(.horizontal, 10).padding(.vertical, 2)
+            Divider().opacity(0.28)
+        }.background(preferences.reader.theme.background.opacity(0.97))
     }
     private var bottomControls: some View {
-        VStack(spacing: 4) {
-            if let error = state.error, state.render != nil {
-                HStack { Text(error).font(.caption).lineLimit(3); Spacer(); Button("重试") { state.retry(app: app, novel: novel) }.accessibilityIdentifier("reader.retry") }
-            }
-            if let syncError = app.sourceErrors[novel.key.source], syncError.contains("进度") { Text(syncError).font(.caption).foregroundColor(.red) }
-            if preferences.reader.showProgressBar && state.render != nil {
-                Text(preferences.reader.mode == .scroll ? "已阅读 \(state.viewport.percent)%" : "第 \(state.viewport.page + 1) / \(state.viewport.pageCount) 页 · \(state.viewport.percent)%")
-                    .font(.caption).accessibilityIdentifier("reader.position")
-                Slider(value: $scrub, in: 0...1, onEditingChanged: { editing in
-                    scrubbing = editing
-                    if !editing { command = ReaderWebCommand(action: .seek(scrub)) }
-                }).accessibilityLabel("阅读进度").accessibilityIdentifier("reader.progress")
-            }
-            HStack(spacing: 18) {
-                Button { command = ReaderWebCommand(action: .move(-1)) } label: { Label("上一页", systemImage: "chevron.left") }.accessibilityIdentifier("reader.previous")
-                Spacer(minLength: 0)
-                Button { panel = .catalog } label: { Image(systemName: "list.bullet") }.accessibilityLabel("目录").accessibilityIdentifier("reader.catalog")
-                Button { panel = .settings } label: { Image(systemName: "textformat.size") }.accessibilityLabel("阅读设置").accessibilityIdentifier("reader.settings")
-                Spacer(minLength: 0)
-                Button { command = ReaderWebCommand(action: .move(1)) } label: { Label("下一页", systemImage: "chevron.right").labelStyle(ReaderTrailingLabelStyle()) }.accessibilityIdentifier("reader.next")
-            }.font(.subheadline).padding(.vertical, 8).disabled(state.loading || state.preparingDocument)
-        }.padding(.horizontal, 16).padding(.top, 6).background(preferences.reader.theme.background.opacity(0.98))
+        VStack(spacing: 0) {
+            Divider().opacity(0.28)
+            VStack(spacing: 4) {
+                if let error = state.error, state.render != nil {
+                    HStack { Text(error).font(.caption).lineLimit(3); Spacer(); Button("重试") { state.retry(app: app, novel: novel) }.accessibilityIdentifier("reader.retry") }
+                }
+                if let syncError = app.sourceErrors[novel.key.source], syncError.contains("进度") { Text(syncError).font(.caption).foregroundColor(.red) }
+                if preferences.reader.showProgressBar && state.render != nil {
+                    VStack(spacing: 2) {
+                        Text(preferences.reader.mode == .scroll ? "已阅读 \(state.viewport.percent)%" : "第 \(state.viewport.page + 1) / \(state.viewport.pageCount) 页 · \(state.viewport.percent)%")
+                            .font(.caption2).opacity(0.75).accessibilityIdentifier("reader.position")
+                        Slider(value: $scrub, in: 0...1, onEditingChanged: { editing in
+                            scrubbing = editing
+                            if !editing { command = ReaderWebCommand(action: .seek(scrub)) }
+                        }).accessibilityLabel("阅读进度").accessibilityIdentifier("reader.progress")
+                    }
+                }
+                HStack(spacing: 8) {
+                    Button { command = ReaderWebCommand(action: .move(-1)) } label: {
+                        Label("上一页", systemImage: "chevron.left").font(.footnote)
+                    }.frame(minHeight: 36).accessibilityIdentifier("reader.previous")
+                    Spacer(minLength: 4)
+                    Button { panel = .catalog } label: {
+                        VStack(spacing: 2) {
+                            Image(systemName: "list.bullet").font(.body)
+                            Text("目录").font(.caption2)
+                        }.frame(minWidth: 52, minHeight: 36)
+                    }.accessibilityLabel("目录").accessibilityIdentifier("reader.catalog")
+                    Button { panel = .settings } label: {
+                        VStack(spacing: 2) {
+                            Image(systemName: "textformat.size").font(.body)
+                            Text("排版设置").font(.caption2)
+                        }.frame(minWidth: 56, minHeight: 36)
+                    }.accessibilityLabel("阅读设置").accessibilityIdentifier("reader.settings")
+                    Spacer(minLength: 4)
+                    Button { command = ReaderWebCommand(action: .move(1)) } label: {
+                        Label("下一页", systemImage: "chevron.right").labelStyle(ReaderTrailingLabelStyle()).font(.footnote)
+                    }.frame(minHeight: 36).accessibilityIdentifier("reader.next")
+                }.padding(.vertical, 4).disabled(state.loading || state.preparingDocument)
+            }.padding(.horizontal, 14).padding(.top, 5)
+        }.background(preferences.reader.theme.background.opacity(0.97))
     }
     @ViewBuilder private func panelView(_ item: ReaderPanel) -> some View {
         switch item {
@@ -426,14 +450,18 @@ private struct ReaderScreen: View {
         case .menu:
             NavigationView {
                 List {
-                    Section { Text(novel.title).font(.headline); Text(state.content?.chapter.title ?? "正在加载"); Text("已阅读 \(state.viewport.percent)%").font(.caption) }
-                    Button("打开章节目录") { panel = .catalog }.accessibilityIdentifier("reader.menu.catalog")
-                    Button("文字样式与阅读设置") { panel = .settings }.accessibilityIdentifier("reader.menu.settings")
-                    Toggle("显示进度条", isOn: Binding(get: { preferences.reader.showProgressBar }, set: { preferences.reader.showProgressBar = $0 }))
-                    Button("上一章") { panel = nil; state.boundary(-1, app: app, novel: novel) }.disabled(state.loading)
-                    Button("下一章") { panel = nil; state.boundary(1, app: app, novel: novel) }.disabled(state.loading)
-                    Button("重新加载本章") { panel = nil; state.retry(app: app, novel: novel) }.accessibilityIdentifier("reader.menu.retry")
-                }.navigationTitle("阅读菜单").toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { panel = nil } } }
+                    Section {
+                        Text(novel.title).font(.headline)
+                        Text("\(state.content?.chapter.title ?? "正在加载") · 已阅读 \(state.viewport.percent)%")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                    Section("章节操作") {
+                        Button("上一章") { panel = nil; state.boundary(-1, app: app, novel: novel) }.disabled(state.loading)
+                        Button("下一章") { panel = nil; state.boundary(1, app: app, novel: novel) }.disabled(state.loading)
+                        Button("重新加载本章") { panel = nil; state.retry(app: app, novel: novel) }.accessibilityIdentifier("reader.menu.retry")
+                    }
+                }.navigationTitle("更多选项").navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { panel = nil } } }
             }.navigationViewStyle(.stack)
         }
     }
@@ -494,7 +522,21 @@ private struct ReaderSettingsPanel: View {
             Form {
                 Section("翻页与背景") {
                     Picker("翻页方式", selection: bind(\.mode)) { ForEach(ReadingMode.allCases) { Text($0.title).tag($0) } }.accessibilityIdentifier("reader.mode")
-                    Picker("背景", selection: bind(\.theme)) { ForEach(ReadingTheme.allCases) { Text($0.title).tag($0) } }
+                    HStack(spacing: 8) {
+                        ForEach(ReadingTheme.allCases) { theme in
+                            let selected = preferences.reader.theme == theme
+                            Button { preferences.reader.theme = theme } label: {
+                                Text(theme.title)
+                                    .font(.caption.weight(selected ? .semibold : .regular))
+                                    .foregroundColor(theme.foreground)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 8)
+                                    .background(theme.background)
+                                    .cornerRadius(8)
+                                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(selected ? Color.accentColor : Color.secondary.opacity(0.3), lineWidth: selected ? 2 : 0.8))
+                            }.buttonStyle(.plain)
+                        }
+                    }.padding(.vertical, 2)
                     Picker("点击区域", selection: bind(\.tapZone)) { ForEach(ReaderDocument.tapZones, id: \.id) { Text($0.title).tag($0.id) } }
                     Picker("反转点击区域", selection: bind(\.tapInversion)) { ForEach(ReaderDocument.inversions, id: \.id) { Text($0.title).tag($0.id) } }
                 }

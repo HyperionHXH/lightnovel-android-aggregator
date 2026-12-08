@@ -1,5 +1,6 @@
 package io.github.jiangyuyi.lightnovel.feature.sources
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,33 +11,36 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.FilterChip
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -120,72 +124,120 @@ fun SourceBookScreen(
                 val detail = checkNotNull(state.detail)
                 val novel = detail.novel
                 item {
-                    Row(
+                    Column(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        NovelCover(
-                            url = novel.coverUrl,
-                            title = novel.title,
-                            modifier = Modifier.size(width = 112.dp, height = 158.dp),
-                        )
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                novel.title,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            NovelCover(
+                                url = novel.coverUrl,
+                                title = novel.title,
+                                modifier = Modifier.size(width = 104.dp, height = 146.dp),
                             )
-                            Text(
-                                novel.authors.joinToString(" / ").ifBlank { "作者未知" },
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            Text(
-                                listOfNotNull(
-                                    state.source?.displayName,
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                state.source?.displayName?.let { sourceName ->
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        shape = RoundedCornerShape(6.dp),
+                                    ) {
+                                        Text(
+                                            sourceName,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Medium,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                }
+                                Text(
+                                    novel.title,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    novel.authors.joinToString(" / ").ifBlank { "作者未知" },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                val counts = listOfNotNull(
                                     novel.volumeCount.takeIf { it > 0 }?.let { "$it 卷" },
                                     novel.chapterCount.takeIf { it > 0 }?.let { "$it 章" },
-                                ).joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                            Button(
-                                onClick = { viewModel.startReading(onRead) },
-                                enabled = (state.readingProgress != null || state.volumes.isNotEmpty()) &&
-                                    !state.startingReader,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                if (state.startingReader) {
-                                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                } else {
-                                    Text(if (state.readingProgress == null) "开始阅读" else "继续阅读")
+                                ).joinToString(" · ")
+                                if (counts.isNotBlank()) {
+                                    Text(
+                                        counts,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
                                 }
                             }
+                        }
+
+                        Button(
+                            onClick = { viewModel.startReading(onRead) },
+                            enabled = (state.readingProgress != null || state.volumes.isNotEmpty()) &&
+                                !state.startingReader,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            if (state.startingReader) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                )
+                            } else {
+                                Text(
+                                    if (state.readingProgress == null) "开始阅读" else "继续阅读",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+
+                        val offline = state.offlineRecord
+                        val downloadActive = offline?.status == OfflineDownloadStatus.QUEUED ||
+                            offline?.status == OfflineDownloadStatus.DOWNLOADING
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
                             if (state.shelfSupported) {
                                 OutlinedButton(
                                     onClick = { viewModel.toggleShelf(onAccounts) },
                                     enabled = !state.shelfLoading,
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                                 ) {
                                     if (state.shelfLoading) {
-                                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                                     } else {
-                                        Text(if (state.inRemoteShelf == true) "移出书架" else "加入书架")
+                                        Text(
+                                            if (state.inRemoteShelf == true) "移出书架" else "加入书架",
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
                                     }
                                 }
                             }
-                            state.shelfError?.let { message ->
-                                Text(
-                                    message,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                            }
-                            val offline = state.offlineRecord
-                            val downloadActive = offline?.status == OfflineDownloadStatus.QUEUED ||
-                                offline?.status == OfflineDownloadStatus.DOWNLOADING
                             OutlinedButton(
                                 onClick = viewModel::downloadBook,
                                 enabled = !downloadActive && !state.bookDownloaded,
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                             ) {
                                 Text(
                                     when {
@@ -197,23 +249,33 @@ fun SourceBookScreen(
                                         offline != null -> "继续下载全书"
                                         else -> "下载全书"
                                     },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            if (downloadActive && offline.totalChapters > 0) {
-                                LinearProgressIndicator(
-                                    progress = {
-                                        offline.completedChapters.toFloat() / offline.totalChapters
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                            offline?.error?.let { message ->
-                                Text(
-                                    message,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                            }
+                        }
+
+                        if (downloadActive && offline != null && offline.totalChapters > 0) {
+                            LinearProgressIndicator(
+                                progress = {
+                                    offline.completedChapters.toFloat() / offline.totalChapters
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        state.shelfError?.let { message ->
+                            Text(
+                                message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        offline?.error?.let { message ->
+                            Text(
+                                message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
                         }
                     }
                 }
@@ -453,61 +515,105 @@ private fun SourceVolumeCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
         ),
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
     ) {
         Column {
             Row(
-                modifier = Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(16.dp),
+                modifier = Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text(title, fontWeight = FontWeight.SemiBold)
-                    Text("$chapterCount 章", style = MaterialTheme.typography.bodySmall)
+                Icon(
+                    imageVector = if (expanded) Icons.Filled.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = if (expanded) "收起" else "展开",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        "$chapterCount 章",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-                TextButton(onClick = onDownload, enabled = downloadEnabled) {
-                    Text(if (downloaded) "本卷已下载" else "下载本卷")
+                TextButton(
+                    onClick = onDownload,
+                    enabled = downloadEnabled,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        if (downloaded) "本卷已下载" else "下载本卷",
+                        style = MaterialTheme.typography.labelMedium,
+                    )
                 }
-                Text(if (expanded) "收起" else "展开")
             }
             if (expanded) {
                 chapters?.items.orEmpty().forEach { chapter ->
-                    val locallyAvailable = offlineRecord?.chapterStatus(chapter) == OfflineChapterStatus.DOWNLOADED
+                    val status = offlineRecord?.chapterStatus(chapter) ?: OfflineChapterStatus.NOT_DOWNLOADED
+                    val locallyAvailable = status == OfflineChapterStatus.DOWNLOADED
                     val requiresUnlock = chapter.locked && !locallyAvailable &&
                         chapter.key.remoteId !in offlineRecord?.unlockedChapterIds.orEmpty()
-                    HorizontalDivider()
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                     Row(
                         modifier = Modifier.fillMaxWidth()
                             .clickable { if (requiresUnlock) onUnlock(chapter) else onRead(chapter.key) }
-                            .padding(horizontal = 16.dp, vertical = 13.dp),
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         if (requiresUnlock) {
                             Icon(
                                 imageVector = Icons.Filled.Lock,
                                 contentDescription = "已锁定",
-                                modifier = Modifier.size(18.dp).padding(end = 2.dp),
+                                modifier = Modifier.size(16.dp),
                                 tint = MaterialTheme.colorScheme.error,
                             )
                         }
-                        Text(chapter.title, Modifier.weight(1f))
-                        if (!requiresUnlock) Text(
-                            (offlineRecord?.chapterStatus(chapter) ?: OfflineChapterStatus.NOT_DOWNLOADED).label,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        Text(
+                            chapter.title,
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                        if (requiresUnlock) Text(chapter.coinPrice?.let { "$it 轻币" } ?: "锁定", color = MaterialTheme.colorScheme.error)
+                        if (requiresUnlock) {
+                            Text(
+                                chapter.coinPrice?.let { "$it 轻币" } ?: "锁定",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        } else {
+                            Text(
+                                status.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (locallyAvailable) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                                },
+                            )
+                        }
                     }
                 }
                 if (chapters?.loading == true) {
-                    Box(Modifier.fillMaxWidth().padding(18.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
                     }
                 }
                 chapters?.error?.let { message ->
                     Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(message, color = MaterialTheme.colorScheme.error)
+                        Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         IconButton(onClick = onLoadMore) {
                             Icon(Icons.Filled.Refresh, contentDescription = "重试")
                         }
