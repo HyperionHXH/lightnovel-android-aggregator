@@ -4,6 +4,9 @@ import WebKit
 @testable import Mixn
 
 final class ReaderWebViewTests: XCTestCase {
+    // Allow both the cold WebKit navigation and the independent layout deadline.
+    private let documentDeadline: TimeInterval = 65
+
     @MainActor func testRepeatedPresentationsRestoreWithoutAnimationFrameCallbacks() async throws {
         // WebKit can suspend animation callbacks while a new controller is covered or
         // entering its window. Resource readiness must not depend on its render clock.
@@ -19,17 +22,19 @@ final class ReaderWebViewTests: XCTestCase {
                 settled.fulfill()
             })
             let window = show(controller)
+            defer {
+                controller.tearDown()
+                window.isHidden = true
+                window.rootViewController = nil
+            }
             controller.loadDocument()
-            await fulfillment(of: [settled], timeout: 8)
+            await fulfillment(of: [settled], timeout: documentDeadline)
             let visibility = try await evaluate("getComputedStyle(document.body).visibility", in: controller)
             XCTAssertEqual(visibility as? String, "visible")
             let restored = try await evaluate("MixnReader.state().paragraph", in: controller)
             XCTAssertEqual(restored as? Int, 6)
             let imageLoaded = try await evaluate("Array.from(document.images).every(image => image.complete && image.naturalWidth === 1)", in: controller)
             XCTAssertEqual(imageLoaded as? Bool, true)
-            controller.tearDown()
-            window.isHidden = true
-            window.rootViewController = nil
         }
     }
 
@@ -53,7 +58,7 @@ final class ReaderWebViewTests: XCTestCase {
             window.isHidden = true
             window.rootViewController = nil
         }
-        await fulfillment(of: [settled], timeout: 30)
+        await fulfillment(of: [settled], timeout: documentDeadline)
     }
 
     @MainActor func testReplacedDocumentRejectsOldReadyAndInvalidEmbeddedFont() async throws {
@@ -68,7 +73,7 @@ final class ReaderWebViewTests: XCTestCase {
             window.rootViewController = nil
         }
         controller.loadDocument()
-        await fulfillment(of: [initial], timeout: 8)
+        await fulfillment(of: [initial], timeout: documentDeadline)
         let tokenValue = try await evaluate("document.body.dataset.token", in: controller)
         let oldToken = try XCTUnwrap(tokenValue as? String)
         // Deliver a real isolated-world bridge message from the previous generation
@@ -86,11 +91,11 @@ final class ReaderWebViewTests: XCTestCase {
         controller.owner = reader(html: document(font: Data("not-a-font".utf8)),
                                   onSettled: { _ in incorrectlySettled.fulfill() },
                                   onError: { message in
-                                      XCTAssertFalse(message.contains("排版超时"))
+                                      XCTAssertFalse(message.contains("超时"))
                                       rejectedFont.fulfill()
                                   })
         controller.reloadForDocumentChange()
-        await fulfillment(of: [rejectedFont], timeout: 8)
+        await fulfillment(of: [rejectedFont], timeout: documentDeadline)
         await fulfillment(of: [incorrectlySettled], timeout: 0.3)
         let visibility = try await evaluate("getComputedStyle(document.body).visibility", in: controller)
         XCTAssertEqual(visibility as? String, "hidden")
@@ -101,7 +106,7 @@ final class ReaderWebViewTests: XCTestCase {
             replacement.fulfill()
         })
         controller.reloadForDocumentChange()
-        await fulfillment(of: [replacement], timeout: 8)
+        await fulfillment(of: [replacement], timeout: documentDeadline)
         let newToken = try await evaluate("document.body.dataset.token", in: controller) as? String
         XCTAssertNotEqual(newToken, oldToken)
     }

@@ -64,6 +64,7 @@ final class ReaderWebController: UIViewController, WKScriptMessageHandler, WKNav
     private var pendingCapture = false
     private var documentGeneration = UUID()
     private var settleTimer: Timer?
+    private var documentNavigation: WKNavigation?
     private var documentTimer: Timer?
     private var cardPan: UIPanGestureRecognizer!
     private var cardTranslation: CGFloat = 0
@@ -131,6 +132,7 @@ final class ReaderWebController: UIViewController, WKScriptMessageHandler, WKNav
         owner = nil
         settleTimer?.invalidate()
         documentTimer?.invalidate()
+        documentNavigation = nil
         webView.stopLoading()
         webView.navigationDelegate = nil
         webView.scrollView.delegate = nil
@@ -151,6 +153,7 @@ final class ReaderWebController: UIViewController, WKScriptMessageHandler, WKNav
         webView.isUserInteractionEnabled = true
         settleTimer?.invalidate()
         documentTimer?.invalidate()
+        documentNavigation = nil
         webView.stopLoading()
         awaitingDocumentLoad = true
         loadPreparedDocumentIfVisible()
@@ -159,11 +162,7 @@ final class ReaderWebController: UIViewController, WKScriptMessageHandler, WKNav
         guard awaitingDocumentLoad, view.window != nil,
               view.bounds.width > 0, view.bounds.height > 0, let owner = owner else { return }
         awaitingDocumentLoad = false
-        let generation = documentGeneration
-        documentTimer = Timer.scheduledTimer(withTimeInterval: 24, repeats: false) { [weak self] _ in
-            guard let self = self, self.documentGeneration == generation, !self.ready else { return }
-            self.owner?.onError("章节排版超时，请重新加载正文与字体")
-        }
+        armDocumentTimeout(35, message: "章节加载超时，请重试")
         webView.backgroundColor = UIColor(owner.settings.theme.background)
         webView.scrollView.backgroundColor = UIColor(owner.settings.theme.background)
         webView.scrollView.isPagingEnabled = owner.settings.mode == .paged
@@ -173,7 +172,25 @@ final class ReaderWebController: UIViewController, WKScriptMessageHandler, WKNav
         cardPan.isEnabled = owner.settings.mode == .card
         viewport = ReaderViewport(paragraph: owner.restoreParagraph, percent: owner.restorePercent)
         let document = owner.html.replacingOccurrences(of: "<body ", with: "<body data-token=\"\(documentGeneration.uuidString)\" ")
-        webView.loadHTMLString(document, baseURL: URL(string: "https://reader.mixn.invalid/"))
+        documentNavigation = webView.loadHTMLString(document, baseURL: URL(string: "https://reader.mixn.invalid/"))
+    }
+    private func armDocumentTimeout(_ interval: TimeInterval, message: String) {
+        documentTimer?.invalidate()
+        let generation = documentGeneration
+        documentTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { [weak self] _ in
+            guard let self = self, self.documentGeneration == generation, !self.ready else { return }
+            self.failDocument(message)
+        }
+    }
+    private func failDocument(_ message: String) {
+        documentTimer?.invalidate()
+        documentNavigation = nil
+        documentGeneration = UUID()
+        ready = false; awaitingInitialRestore = false
+        turning = false; restoring = false
+        webView.isUserInteractionEnabled = true
+        webView.stopLoading()
+        owner?.onError(message)
     }
     func captureAndReload() {
         guard ready, !turning, !restoring else { savedAnchor = viewport; loadDocument(); return }
@@ -206,9 +223,7 @@ final class ReaderWebController: UIViewController, WKScriptMessageHandler, WKNav
             documentTimer?.invalidate()
             restorePreparedDocumentIfVisible()
         case "error":
-            documentTimer?.invalidate()
-            ready = false; turning = false; restoring = false
-            owner?.onError(body["message"] as? String ?? "章节排版失败，请重试")
+            failDocument(body["message"] as? String ?? "章节排版失败，请重试")
         case "layout":
             if ready && !turning && !restoring { restore(anchor: viewport) }
         case "imageError": break // The document exposes an explicit retryable image error beside that illustration.
@@ -386,13 +401,27 @@ final class ReaderWebController: UIViewController, WKScriptMessageHandler, WKNav
         let allowed = action.navigationType == .other && (action.request.url?.absoluteString == "about:blank" || action.request.url?.host == "reader.mixn.invalid") && action.targetFrame?.isMainFrame == true
         decisionHandler(allowed ? .allow : .cancel)
     }
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        // WebContent launch precedes document commit and does not spend the font/layout budget.
+        guard let navigation = navigation, navigation === documentNavigation, !ready else { return }
+        armDocumentTimeout(24, message: "章节排版超时，请重新加载正文与字体")
+    }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        if (error as NSError).code != NSURLErrorCancelled && (error as NSError).code != 102 { owner?.onError(error.localizedDescription) }
+        reportNavigationFailure(navigation, error: error)
     }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        if (error as NSError).code != NSURLErrorCancelled && (error as NSError).code != 102 { owner?.onError(error.localizedDescription) }
+        reportNavigationFailure(navigation, error: error)
     }
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { owner?.onError("阅读进程已退出，请重新加载章节") }
+    private func reportNavigationFailure(_ navigation: WKNavigation?, error: Error) {
+        guard let navigation = navigation, navigation === documentNavigation else { return }
+        let code = (error as NSError).code
+        guard code != NSURLErrorCancelled, code != 102 else { return }
+        failDocument(error.localizedDescription)
+    }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        guard documentNavigation != nil else { return }
+        failDocument("阅读进程已退出，请重新加载章节")
+    }
 
     private static let script = #"""
     (()=>{'use strict';
