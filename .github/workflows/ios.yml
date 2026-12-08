@@ -27,7 +27,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-${{ github.workflow }}-${{ github.ref }}
+  group: ios-${{ github.workflow }}-${{ github.ref }}-${{ inputs.mode || 'full' }}
   cancel-in-progress: true
 
 jobs:
