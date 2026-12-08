@@ -6,11 +6,11 @@
 
 Mixn 是面向个人账号的轻小说聚合阅读器，内置轻之国度（LK）与轻书架（LNS）两个来源。它把发现、搜索、书架、阅读进度和离线导出放在一个应用中，同时保持两站的登录态、接口协议和错误相互隔离。
 
-当前双端版本：**1.23.0 / 39**（下载章节明细与状态同步）。
+当前双端版本：**1.23.1 / 40**。
 
-- 双端 Release：[v1.23.0](https://github.com/HyperionHXH/lightnovel-android-aggregator/releases/tag/v1.23.0)
-- Android APK：[Mixn-1.23.0.apk](https://github.com/HyperionHXH/lightnovel-android-aggregator/releases/download/v1.23.0/Mixn-1.23.0.apk)
-- iOS / iPadOS：最低系统 15.0；[下载未签名 IPA](https://github.com/HyperionHXH/lightnovel-android-aggregator/releases/download/v1.23.0/Mixn-iOS-1.23.0-Unsigned.ipa)、[SHA-256](https://github.com/HyperionHXH/lightnovel-android-aggregator/releases/download/v1.23.0/Mixn-iOS-1.23.0-Unsigned.ipa.sha256)、[构建来源](https://github.com/HyperionHXH/lightnovel-android-aggregator/releases/download/v1.23.0/Mixn-iOS-1.23.0-Unsigned.json)。**普通 iPhone 不能直接点开安装，需自行签名或使用已兼容的安装环境；已有用户先备份、不要先卸载。** [安装、更新、验收与平台限制](docs/IOS.md)。
+- 双端 Release：[v1.23.1](https://github.com/HyperionHXH/lightnovel-android-aggregator/releases/tag/v1.23.1)
+- Android APK：[Mixn-1.23.1.apk](https://github.com/HyperionHXH/lightnovel-android-aggregator/releases/download/v1.23.1/Mixn-1.23.1.apk)
+- iOS / iPadOS 15.0+：[未签名 IPA](https://github.com/HyperionHXH/lightnovel-android-aggregator/releases/download/v1.23.1/Mixn-iOS-1.23.1-Unsigned.ipa)、[SHA-256](https://github.com/HyperionHXH/lightnovel-android-aggregator/releases/download/v1.23.1/Mixn-iOS-1.23.1-Unsigned.ipa.sha256)、[构建来源](https://github.com/HyperionHXH/lightnovel-android-aggregator/releases/download/v1.23.1/Mixn-iOS-1.23.1-Unsigned.json)。普通 iPhone 需要签名后安装；升级前先备份，不要卸载旧版。[安装说明](docs/IOS.md)
 
 > 本项目是非官方客户端，不隶属于轻之国度或轻书架。请遵守两个站点的服务条款和内容版权要求，不要批量抓取、分发或商业使用站点内容。
 
@@ -116,11 +116,9 @@ Android Release APK 使用 Android Keystore 签名。首次配置可运行：
 
 ### iOS 构建与验收
 
-使用固定 Xcode 16.4 + XcodeGen，在 Mac 生成工程并分别构建真机 Release 和模拟器测试。完整命令及产物目录见 [iOS 构建文档](docs/IOS.md#在-mac-上构建)；[云端 iOS Acceptance](.github/workflows/ios.yml)不自动发布。Release 不含 DEBUG 的测试账号/书籍夹具，且不携带 Apple 签名材料。
+Windows 日常开发走 [GitHub 编译 + USB 真机验收](docs/IOS.md#windows-开发github-编译--usb-真机)，不必等待完整模拟器巡检。正式联合发布仍使用固定 Xcode 16.4 和 XcodeGen，通过设备构建、XCTest 和模拟器界面验收。正式 IPA 不含测试夹具或 Apple 签名材料。
 
-`1.23.0 / 39` 功能候选 `93f1b8d` 通过 [原生验收 run 42016202557](https://github.com/HyperionHXH/lightnovel-android-aggregator/actions/runs/42016202557)：73 项 XCTest、2 项生产路径 XCUITest，均 0 failure；38 张原生截图已目视，647.37 秒录屏 / 4853 可解码帧及实际 EPUB/TXT 导出完整性通过。下载明细、已下载卷章、删除后留在详情并恢复下载均实际执行。Android 本机 API 35 模拟器通过 8 项生产下载路径与 10 张原生截图，219 项单元回归中 0 失败、1 项显式联网烟测跳过，Lint 和构建通过。正式安装包以 Release 的来源清单及摘要为准；模拟器不等于实体侧载或真实账号付费权限验收。
-
-正式 [联合发布 run 42021077247](https://github.com/HyperionHXH/lightnovel-android-aggregator/actions/runs/42021077247) 从标签源码 `104676c` 重新通过全部门槛；公开下载已复核两端 SHA-256、APK 签名与版本、IPA 来源清单，正式 38 张原生截图已目视。APK SHA-256：`f73ccae6f71c1bf7acc538f2ce142b1e02403d95f5c288df47ae52bede35121d`；IPA SHA-256：`c3a1f63d08b0a0faa77af63e698093eea1331f01a45e089e36ced9840a0aa388`。
+正式构建与验收记录见 [iOS 交付说明](docs/IOS.md#1231-阅读体验验收)；历史版本验收见 [Changelog](CHANGELOG.md)。
 
 ## 测试
 

@@ -2,13 +2,19 @@
 
 ## 产物是什么
 
-Mixn iOS 使用原生 SwiftUI / UIKit / WebKit，最低 iOS/iPadOS 15.0；应用 ID 为 `io.github.hyperionhxh.mixn`。版本与 Android 的 `1.23.0 / 39` 对齐，两端使用同一新标签联合发布。
+Mixn iOS 使用原生 SwiftUI / UIKit / WebKit，最低 iOS/iPadOS 15.0；应用 ID 为 `io.github.hyperionhxh.mixn`。当前与 Android 同为 `1.23.1 / 40`，两端使用同一标签联合发布。
 
-交付文件名为 `Mixn-iOS-1.23.0-Unsigned.ipa`，另附 SHA-256 与构建来源 JSON。**Unsigned 是没有 Apple 开发者签名/描述文件，不代表普通 iPhone 可以不签名直接安装。** 它不在 App Store / TestFlight 分发，不带 Apple ID、证书、账号密码或站点会话，不需要 JIT。
+交付文件为 `Mixn-iOS-1.23.1-Unsigned.ipa`，另附 SHA-256 与构建来源 JSON。**未签名 IPA 不能直接安装到普通 iPhone，需先签名。** 它不在 App Store / TestFlight 分发，不含 Apple 账号、证书或站点会话，也不需要 JIT。
 
 - GitHub Actions 的 artifact ZIP 是运输容器；先解开外层 ZIP，取得里面的 `.ipa`，不要把外层 ZIP 直接导入安装工具。
-- iPhoneOS arm64 Release `.app` 才能打包 IPA；iOS Simulator `.app` 仅能在 Mac 模拟器运行，不能当手机安装包。
+- 正式 IPA 来自 iPhoneOS arm64 Release 构建；iOS Simulator `.app` 不能装到手机。
 - 模拟器、自动断言、截图和录屏只能证明对应测试场景；不是所有型号/系统/网站账号的保证。每次验收以精确提交、Actions run 和产物摘要为准。
+
+### 1.23.1 阅读体验验收
+
+- [联合发布 48122000468](https://github.com/HyperionHXH/lightnovel-android-aggregator/actions/runs/48122000468)使用标签源码 `0055472`，通过 iOS 原生回归和界面巡检，以及 Android 测试、Lint、签名构建。公开 APK 和 IPA 已回下载，摘要、版本 `1.23.1 / 40` 和 IPA 来源匹配；APK 证书与 1.23.0 相同。
+- [iOS 模拟器验收 48116551671](https://github.com/HyperionHXH/lightnovel-android-aggregator/actions/runs/48116551671)：73 项 XCTest、2 项 XCUITest 通过；38 张截图和两份导出文件的摘要匹配，抽查了发现、详情、目录、阅读器、书架和大字布局。
+- 同版独立 USB 验收包在 iPhone 6s Plus（iOS 15.8.3）通过 6 项双源阅读检查。未在真机覆盖安装公开的正式 IPA，也未使用真实站点账号。
 
 ### 1.23.0 下载功能验收（2026-11-05）
 
@@ -83,10 +89,10 @@ xcodebuild -project ios/Mixn.xcodeproj -scheme Mixn -configuration Release \
   -derivedDataPath build/ios/device CODE_SIGNING_ALLOWED=NO build
 python3 scripts/ios/package_ipa.py \
   --app build/ios/device/Build/Products/Release-iphoneos/Mixn.app \
-  --output build/ios/ipa/Mixn-iOS-1.23.0-Unsigned.ipa
+  --output build/ios/ipa/Mixn-iOS-1.23.1-Unsigned.ipa
 ```
 
-不要使用模拟器编译产物代替上述 device build。Windows 仅能运行 Android 和只读产物检查；原生 iOS 类型检查、构建、XCTest/XCUITest 要在 Mac 上实际执行。
+Windows 可运行 Android 和 USB 真机验收；iOS 原生编译与模拟器 XCTest/XCUITest 仍在 macOS 上执行。
 
 Xcode 16.4 的 iOS 18.5 模拟器有 [WebKit 官方缺陷 293831](https://bugs.webkit.org/show_bug.cgi?id=293831)：最低部署低于 18.4 且调用 Swift WebKit overlay 的应用可能在启动时找不到 `libswiftWebKit.dylib`。CI 使用官方第二种 workaround，从实际 simulator runtime 找到 `System/Cryptexes/OS/usr/lib/swift`，仅在生成的 `.xctestrun` / UI 启动环境中设置 `DYLD_FALLBACK_LIBRARY_PATH`；不提高部署目标，不把模拟器库或此环境写入 Release IPA。
 
@@ -101,6 +107,8 @@ python scripts/ios/run_usb_acceptance.py <产物目录> --source <完整提交SH
 ```
 
 用安装了 `pymobiledevice3` 的 Python 和已配对、解锁的 USB iPhone 运行。Windows 工位复用 D 盘现有 USB 工具，不需要虚拟机。验收包采用 ad-hoc 签名，仅供已有兼容安装环境的测试机使用，不是 Apple 开发签名；普通设备先用原签名工具安装，再不带 `--install` 运行。脚本只操作独立验收 App，不卸载应用，也不操作正式 Mixn。证据包含源码提交、候选 IPA 摘要、设备系统、两个隔离来源的章节打开／进度恢复／跨卷切章结果和实屏截图；不代表真实账号或网站验收。
+
+首轮 USB 验收：[构建 48118523041](https://github.com/HyperionHXH/lightnovel-android-aggregator/actions/runs/48118523041)，源码 `0055472`。iPhone 6s Plus（iOS 15.8.3）通过 6 项阅读检查：轻之国度、轻书架各直接打开第 2 章、恢复段落位置、跨卷切到第 3 章。已核对验收包与实屏截图的 SHA-256；未覆盖安装正式 Mixn。
 
 ## 云端验收与发布
 
