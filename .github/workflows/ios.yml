@@ -81,7 +81,8 @@ jobs:
           set -euo pipefail
           xcodebuild -project ios/Mixn.xcodeproj -scheme Mixn -configuration Debug \
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/ios/usb \
-            CODE_SIGNING_ALLOWED=NO PRODUCT_BUNDLE_IDENTIFIER=io.github.hyperionhxh.mixn.acceptance \
+            CODE_SIGNING_ALLOWED=NO ENABLE_DEBUG_DYLIB=NO \
+            PRODUCT_BUNDLE_IDENTIFIER=io.github.hyperionhxh.mixn.acceptance \
             SWIFT_ACTIVE_COMPILATION_CONDITIONS='DEBUG MIXN_USB_ACCEPTANCE' \
             build >build/ios/usb-build.log 2>&1 || { cat build/ios/usb-build.log; exit 1; }
           app=build/ios/usb/Build/Products/Debug-iphoneos/Mixn.app

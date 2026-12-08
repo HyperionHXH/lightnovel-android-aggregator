@@ -3,9 +3,9 @@
 import argparse
 import hashlib
 import json
-import re
 import pathlib
 import plistlib
+import re
 import subprocess
 import zipfile
 
@@ -91,8 +91,10 @@ def verify_ipa(path, *, usb=False):
             provenance = json.loads(path.with_suffix('.json').read_text(encoding='utf-8'))
             source = info.get('MixnAcceptanceSource')
             if (not isinstance(source, str) or not re.fullmatch(r'[0-9a-f]{40}', source)
-                    or provenance.get('sourceCommit') != source or b'MIXN_USB_RUN' not in binary):
-                raise ValueError('USB fixture or exact build provenance is missing')
+                    or provenance.get('sourceCommit') != source):
+                raise ValueError('USB application source does not match build provenance')
+            if b'MIXN_USB_RUN' not in binary:
+                raise ValueError('USB fixture is missing from the application executable')
         elif 'MixnAcceptanceSource' in info or any(marker in binary for marker in (*forbidden_fixture_markers, b'MIXN_USB_RUN')):
             raise ValueError('DEBUG UI fixture leaked into the release executable')
     digest = sha(path)
