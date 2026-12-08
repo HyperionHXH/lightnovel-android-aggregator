@@ -12,10 +12,13 @@ import tempfile
 import zipfile
 
 
-def package(app: pathlib.Path, output: pathlib.Path):
+def package(app: pathlib.Path, output: pathlib.Path, *, usb=False):
     info = plistlib.loads((app / 'Info.plist').read_bytes())
-    if info.get('CFBundleIdentifier') != 'io.github.hyperionhxh.mixn':
+    bundle = 'io.github.hyperionhxh.mixn' + ('.acceptance' if usb else '')
+    if info.get('CFBundleIdentifier') != bundle:
         raise ValueError('Unexpected iOS bundle identifier')
+    if usb and (not os.environ.get('MIXN_SOURCE_SHA') or info.get('MixnAcceptanceSource') != os.environ['MIXN_SOURCE_SHA']):
+        raise ValueError('USB application source does not match build provenance')
     binary = app / info['CFBundleExecutable']
     architectures = subprocess.check_output(['xcrun', 'lipo', '-archs', str(binary)], text=True).split()
     if architectures != ['arm64']:
@@ -56,5 +59,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--app', type=pathlib.Path, required=True)
     parser.add_argument('--output', type=pathlib.Path, required=True)
+    parser.add_argument('--usb', action='store_true')
     args = parser.parse_args()
-    package(args.app, args.output)
+    package(args.app, args.output, usb=args.usb)

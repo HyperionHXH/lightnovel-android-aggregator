@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import re
 import pathlib
 import plistlib
 import subprocess
@@ -66,7 +67,7 @@ def verify_tour(root, ffprobe):
     print(f'Integrity verified: {len(captures)} native screenshots; {stream["nb_read_frames"]} video frames; {probe["format"]["duration"]}s')
 
 
-def verify_ipa(path):
+def verify_ipa(path, *, usb=False):
     with zipfile.ZipFile(path) as archive:
         if archive.testzip():
             raise ValueError('Corrupt IPA')
@@ -75,7 +76,8 @@ def verify_ipa(path):
             raise ValueError('IPA must contain one device application')
         info = plistlib.loads(archive.read(plist_paths[0]))
         executable = plist_paths[0].rsplit('/', 1)[0] + '/' + info['CFBundleExecutable']
-        if executable not in archive.namelist() or info['CFBundleIdentifier'] != 'io.github.hyperionhxh.mixn':
+        bundle = 'io.github.hyperionhxh.mixn' + ('.acceptance' if usb else '')
+        if executable not in archive.namelist() or info['CFBundleIdentifier'] != bundle:
             raise ValueError('Wrong IPA executable/bundle')
         if info.get('CFBundleSupportedPlatforms') != ['iPhoneOS']:
             raise ValueError('Simulator app is not a deliverable IPA')
@@ -85,13 +87,26 @@ def verify_ipa(path):
         binary = archive.read(executable)
         forbidden_fixture_markers = [b'MIXN_UI_TEST', b'UITestEnvironment', b'UITestSource',
                                      '隔离 UI 验收夹具'.encode('utf-8')]
-        if any(marker in binary for marker in forbidden_fixture_markers):
+        if usb:
+            provenance = json.loads(path.with_suffix('.json').read_text(encoding='utf-8'))
+            source = info.get('MixnAcceptanceSource')
+            if (not isinstance(source, str) or not re.fullmatch(r'[0-9a-f]{40}', source)
+                    or provenance.get('sourceCommit') != source or b'MIXN_USB_RUN' not in binary):
+                raise ValueError('USB fixture or exact build provenance is missing')
+        elif 'MixnAcceptanceSource' in info or any(marker in binary for marker in (*forbidden_fixture_markers, b'MIXN_USB_RUN')):
             raise ValueError('DEBUG UI fixture leaked into the release executable')
     digest = sha(path)
     expected = path.with_suffix(path.suffix + '.sha256').read_text(encoding='utf-8').split()[0]
     if digest != expected:
         raise ValueError('Published checksum does not match IPA')
+    if usb and any(provenance.get(key) != value for key, value in {
+        'bundle': bundle, 'version': info['CFBundleShortVersionString'],
+        'build': info['CFBundleVersion'], 'architectures': ['arm64'], 'unsigned': True,
+        'name': path.name, 'bytes': path.stat().st_size, 'sha256': digest,
+    }.items()):
+        raise ValueError('USB artifact provenance does not match the verified IPA')
     print(f'Unsigned IPA verified: {info["CFBundleShortVersionString"]}({info["CFBundleVersion"]}), {path.stat().st_size} bytes, sha256={digest}')
+    return info
 
 
 if __name__ == '__main__':
@@ -99,10 +114,11 @@ if __name__ == '__main__':
     parser.add_argument('--tour', type=pathlib.Path)
     parser.add_argument('--ipa', type=pathlib.Path)
     parser.add_argument('--ffprobe', default='ffprobe')
+    parser.add_argument('--usb', action='store_true')
     args = parser.parse_args()
     if not args.tour and not args.ipa:
         parser.error('--tour and/or --ipa required')
     if args.tour:
         verify_tour(args.tour, args.ffprobe)
     if args.ipa:
-        verify_ipa(args.ipa)
+        verify_ipa(args.ipa, usb=args.usb)

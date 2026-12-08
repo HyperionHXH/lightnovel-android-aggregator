@@ -90,9 +90,21 @@ python3 scripts/ios/package_ipa.py \
 
 Xcode 16.4 的 iOS 18.5 模拟器有 [WebKit 官方缺陷 293831](https://bugs.webkit.org/show_bug.cgi?id=293831)：最低部署低于 18.4 且调用 Swift WebKit overlay 的应用可能在启动时找不到 `libswiftWebKit.dylib`。CI 使用官方第二种 workaround，从实际 simulator runtime 找到 `System/Cryptexes/OS/usr/lib/swift`，仅在生成的 `.xctestrun` / UI 启动环境中设置 `DYLD_FALLBACK_LIBRARY_PATH`；不提高部署目标，不把模拟器库或此环境写入 Release IPA。
 
+## Windows 开发：GitHub 编译 + USB 真机
+
+日常改动在现有开发分支运行 `ios.yml` 的 `usb` 模式。GitHub 只编译 arm64 正式版和独立的 `Mixn 验收` 候选包，不启动模拟器、不申请发布权限；正式包不含夹具，两者不可互换。
+
+```powershell
+gh workflow run ios.yml --ref <开发分支> -f mode=usb
+gh run download <RUN_ID> -n mixn-ios-usb-acceptance -D <空的产物目录>
+python scripts/ios/run_usb_acceptance.py <产物目录> --source <完整提交SHA> --output <新证据目录> --install
+```
+
+用安装了 `pymobiledevice3` 的 Python 和已配对、解锁的 USB iPhone 运行。Windows 工位直接复用 D 盘现有 USB 工具，不需要虚拟机。`--install` 只安装或覆盖独立验收 App，走设备正常安装接口；若系统要求签名，先用原签名工具安装验收包，再不带 `--install` 运行。脚本不卸载任何应用，也不操作正式 `io.github.hyperionhxh.mixn`。证据包含源码提交、候选 IPA 摘要、设备系统、两个隔离来源的章节打开／进度恢复／跨卷切章结果和实屏截图；不代表真实账号或网站验收。
+
 ## 云端验收与发布
 
-[`iOS Acceptance`](../.github/workflows/ios.yml)在开发分支运行：版本契约检查 → 无签名 device Release → 真实模拟器单元测试 → 生产页面巡检 → 原生截图/完整封装录屏 → SHA/尺寸/帧核验。失败保留诊断，但不上传可交付 IPA。UI 夹具在 DEBUG 编译条件内，Release 不含测试账号或测试书籍。
+[`iOS Acceptance`](../.github/workflows/ios.yml) 的 `full` 模式用于补充模拟器证据，正式联合发布始终走完整门槛：版本契约 → 无签名 device Release → XCTest → 生产页面巡检 → 截图/录屏核验。失败保留诊断，但不上传正式可交付 IPA。
 
 CI 还显式开启 `RUN_MIXN_LIVE_SMOKE=1` 原生匿名联网检查：LK 的公开列表/详情/目录资源一致性，以及 LNS 真实握手后服务器要求搜索认证的边界。不能由此宣称 LNS 登录后作者、付费阅读、注册邮件、签到或私信的真实账号验收已通过；这些由脱敏协议回归覆盖，并需使用者在自己的设备/账号确认。默认本地 XCTest 不联网。
 

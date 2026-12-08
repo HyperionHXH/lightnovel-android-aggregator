@@ -6,6 +6,12 @@ on:
     paths: ['ios/**', 'contracts/**', 'scripts/ios/**', '.github/workflows/ios.yml']
   pull_request:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'USB: build candidates for local iPhone testing; full: run simulator acceptance'
+        type: choice
+        default: usb
+        options: [usb, full]
   workflow_call:
     inputs:
       source_ref:
@@ -32,6 +38,7 @@ jobs:
       version: ${{ steps.project.outputs.version }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+      USB_BUILD: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'usb' && !inputs.source_ref }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,7 +55,7 @@ jobs:
           echo "MIXN_SOURCE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           xcodebuild -version
           xcrun swift --version
-          python -m pip install Pillow==11.3.0 PyYAML==6.0.3
+          python -m pip install PyYAML==6.0.3
           python scripts/ios/check_contract.py --github-output "$GITHUB_OUTPUT"
           curl --fail --location --retry 2 https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip -o "$RUNNER_TEMP/xcodegen.zip"
           echo '4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  '"$RUNNER_TEMP/xcodegen.zip" | shasum -a 256 --check
@@ -67,7 +74,35 @@ jobs:
             CODE_SIGNING_ALLOWED=NO build >build/ios/device-build.log 2>&1 || { cat build/ios/device-build.log; exit 1; }
           python scripts/ios/package_ipa.py --app build/ios/device/Build/Products/Release-iphoneos/Mixn.app --output 'build/ios/ipa/Mixn-iOS-${{ steps.project.outputs.version }}-Unsigned.ipa'
           python scripts/ios/verify_artifacts.py --ipa 'build/ios/ipa/Mixn-iOS-${{ steps.project.outputs.version }}-Unsigned.ipa'
+      - name: Build isolated USB acceptance IPA
+        if: env.USB_BUILD == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -project ios/Mixn.xcodeproj -scheme Mixn -configuration Debug \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/ios/usb \
+            CODE_SIGNING_ALLOWED=NO PRODUCT_BUNDLE_IDENTIFIER=io.github.hyperionhxh.mixn.acceptance \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS='DEBUG MIXN_USB_ACCEPTANCE' \
+            build >build/ios/usb-build.log 2>&1 || { cat build/ios/usb-build.log; exit 1; }
+          app=build/ios/usb/Build/Products/Debug-iphoneos/Mixn.app
+          plutil -insert MixnAcceptanceSource -string "$MIXN_SOURCE_SHA" "$app/Info.plist"
+          plutil -replace CFBundleDisplayName -string 'Mixn 验收' "$app/Info.plist"
+          python scripts/ios/package_ipa.py --usb --app "$app" --output build/ios/acceptance/Mixn-acceptance.ipa
+          python scripts/ios/verify_artifacts.py --usb --ipa build/ios/acceptance/Mixn-acceptance.ipa
+      - uses: actions/upload-artifact@v4
+        if: env.USB_BUILD == 'true'
+        with:
+          name: mixn-ios-device-build
+          path: build/ios/ipa/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: env.USB_BUILD == 'true'
+        with:
+          name: mixn-ios-usb-acceptance
+          path: build/ios/acceptance/
+          if-no-files-found: error
       - name: Select exact available simulator and boot
+        if: env.USB_BUILD != 'true'
         id: sim
         shell: bash
         run: |
@@ -78,6 +113,7 @@ jobs:
           xcrun simctl bootstatus "$device" -b
           xcrun simctl status_bar "$device" override --time '9:41' --batteryState charged --batteryLevel 100
       - name: Build production simulator and XCTest targets
+        if: env.USB_BUILD != 'true'
         id: native
         shell: bash
         run: |
@@ -87,6 +123,7 @@ jobs:
             CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES >build/ios/simulator-build.log 2>&1 || { cat build/ios/simulator-build.log; exit 1; }
           python scripts/ios/configure_simulator.py --device '${{ steps.sim.outputs.udid }}'
       - name: Execute source storage reader and lifecycle regressions
+        if: env.USB_BUILD != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -99,13 +136,15 @@ jobs:
       - name: Install video decoder if missing
         if: ${{ !cancelled() && steps.native.outcome == 'success' }}
         shell: bash
-        run: command -v ffprobe >/dev/null || brew install ffmpeg
+        run: |
+          python -m pip install Pillow==11.3.0
+          command -v ffprobe >/dev/null || brew install ffmpeg
       - name: Exercise production routes and capture native screenshots/video
         if: ${{ !cancelled() && steps.native.outcome == 'success' }}
         timeout-minutes: 25
         run: python scripts/ios/run_tour.py --device '${{ steps.sim.outputs.udid }}'
       - name: Upload exact validated unsigned IPA
-        if: success()
+        if: success() && env.USB_BUILD != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: mixn-ios-unsigned
@@ -122,7 +161,7 @@ jobs:
             build/ios/*.xcresult/
           if-no-files-found: warn
       - name: Upload lightweight native surfaces for direct review
-        if: always()
+        if: always() && env.USB_BUILD != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: mixn-ios-surfaces

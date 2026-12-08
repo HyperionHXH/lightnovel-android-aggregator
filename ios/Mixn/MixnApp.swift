@@ -2,14 +2,20 @@ import SwiftUI
 import UIKit
 
 @MainActor final class MixnAppDelegate: NSObject, UIApplicationDelegate {
+    #if MIXN_USB_ACCEPTANCE
+    let app = UITestEnvironment.makeStore()
+    #else
     let app: AppStore = {
         #if DEBUG
         if ProcessInfo.processInfo.environment["MIXN_UI_TEST"] == "1" { return UITestEnvironment.makeStore() }
         #endif
         return AppStore()
     }()
+    #endif
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        #if !MIXN_USB_ACCEPTANCE
         BackgroundUpdateScheduler.shared.register(app: app)
+        #endif
         return true
     }
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
@@ -19,7 +25,13 @@ import UIKit
 @main struct MixnApp: App {
     @UIApplicationDelegateAdaptor(MixnAppDelegate.self) private var delegate
     var body: some Scene {
-        WindowGroup { MixnRootView().environmentObject(delegate.app) }
+        WindowGroup {
+            #if MIXN_USB_ACCEPTANCE
+            USBReaderAcceptanceView().environmentObject(delegate.app)
+            #else
+            MixnRootView().environmentObject(delegate.app)
+            #endif
+        }
     }
 }
 struct MixnRootView: View {
