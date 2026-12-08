@@ -81,8 +81,12 @@ def verify_ipa(path, *, usb=False):
             raise ValueError('Wrong IPA executable/bundle')
         if info.get('CFBundleSupportedPlatforms') != ['iPhoneOS']:
             raise ValueError('Simulator app is not a deliverable IPA')
-        forbidden = ['embedded.mobileprovision', '_CodeSignature/CodeResources']
-        if any(n.endswith(f) for f in forbidden for n in archive.namelist()):
+        resources = executable.rsplit('/', 1)[0] + '/_CodeSignature/CodeResources'
+        if any(n.endswith('embedded.mobileprovision') for n in archive.namelist()):
+            raise ValueError('Unexpected provisioning profile')
+        if usb and resources not in archive.namelist():
+            raise ValueError('USB candidate is missing its ad-hoc signature')
+        if not usb and any(n.endswith('_CodeSignature/CodeResources') for n in archive.namelist()):
             raise ValueError('Unexpected signing material in unsigned IPA')
         binary = archive.read(executable)
         forbidden_fixture_markers = [b'MIXN_UI_TEST', b'UITestEnvironment', b'UITestSource',
@@ -103,11 +107,12 @@ def verify_ipa(path, *, usb=False):
         raise ValueError('Published checksum does not match IPA')
     if usb and any(provenance.get(key) != value for key, value in {
         'bundle': bundle, 'version': info['CFBundleShortVersionString'],
-        'build': info['CFBundleVersion'], 'architectures': ['arm64'], 'unsigned': True,
+        'build': info['CFBundleVersion'], 'architectures': ['arm64'], 'unsigned': False, 'signing': 'ad-hoc',
         'name': path.name, 'bytes': path.stat().st_size, 'sha256': digest,
     }.items()):
         raise ValueError('USB artifact provenance does not match the verified IPA')
-    print(f'Unsigned IPA verified: {info["CFBundleShortVersionString"]}({info["CFBundleVersion"]}), {path.stat().st_size} bytes, sha256={digest}')
+    kind = 'Ad-hoc USB IPA' if usb else 'Unsigned IPA'
+    print(f'{kind} verified: {info["CFBundleShortVersionString"]}({info["CFBundleVersion"]}), {path.stat().st_size} bytes, sha256={digest}')
     return info
 
 

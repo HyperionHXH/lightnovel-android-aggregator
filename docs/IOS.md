@@ -100,7 +100,7 @@ gh run download <RUN_ID> -n mixn-ios-usb-acceptance -D <空的产物目录>
 python scripts/ios/run_usb_acceptance.py <产物目录> --source <完整提交SHA> --output <新证据目录> --install
 ```
 
-用安装了 `pymobiledevice3` 的 Python 和已配对、解锁的 USB iPhone 运行。Windows 工位直接复用 D 盘现有 USB 工具，不需要虚拟机。`--install` 只安装或覆盖独立验收 App，走设备正常安装接口；若系统要求签名，先用原签名工具安装验收包，再不带 `--install` 运行。脚本不卸载任何应用，也不操作正式 `io.github.hyperionhxh.mixn`。证据包含源码提交、候选 IPA 摘要、设备系统、两个隔离来源的章节打开／进度恢复／跨卷切章结果和实屏截图；不代表真实账号或网站验收。
+用安装了 `pymobiledevice3` 的 Python 和已配对、解锁的 USB iPhone 运行。Windows 工位复用 D 盘现有 USB 工具，不需要虚拟机。验收包采用 ad-hoc 签名，仅供已有兼容安装环境的测试机使用，不是 Apple 开发签名；普通设备先用原签名工具安装，再不带 `--install` 运行。脚本只操作独立验收 App，不卸载应用，也不操作正式 Mixn。证据包含源码提交、候选 IPA 摘要、设备系统、两个隔离来源的章节打开／进度恢复／跨卷切章结果和实屏截图；不代表真实账号或网站验收。
 
 ## 云端验收与发布
 

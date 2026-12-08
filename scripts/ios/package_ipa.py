@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package only an unsigned arm64 iPhoneOS app, never a simulator .app."""
+"""Package arm64 iPhoneOS apps; ad-hoc signing is only for the isolated USB app."""
 import argparse
 import hashlib
 import json
@@ -36,7 +36,17 @@ def package(app: pathlib.Path, output: pathlib.Path, *, usb=False):
     with tempfile.TemporaryDirectory(prefix='mixn-ipa-') as temp:
         payload = pathlib.Path(temp) / 'Payload'
         payload.mkdir()
-        shutil.copytree(app, payload / app.name, symlinks=True)
+        staged = payload / app.name
+        shutil.copytree(app, staged, symlinks=True)
+        if usb:
+            entitlements = pathlib.Path(temp) / 'usb-entitlements.plist'
+            expected = {'application-identifier': bundle, 'get-task-allow': True}
+            entitlements.write_bytes(plistlib.dumps(expected))
+            subprocess.run(['codesign', '--force', '--sign', '-', '--entitlements', str(entitlements), str(staged)], check=True)
+            subprocess.run(['codesign', '--verify', '--strict', str(staged)], check=True)
+            embedded = subprocess.check_output(['codesign', '-d', '--entitlements', ':-', str(staged)])
+            if plistlib.loads(embedded) != expected:
+                raise ValueError('Unexpected USB signing entitlements')
         subprocess.run(['zip', '-q', '-r', '-y', str(output.resolve()), 'Payload'], cwd=temp, check=True)
     with zipfile.ZipFile(output) as archive:
         bad = archive.testzip()
@@ -47,8 +57,10 @@ def package(app: pathlib.Path, output: pathlib.Path, *, usb=False):
     digest = hashlib.sha256(output.read_bytes()).hexdigest()
     output.with_suffix(output.suffix + '.sha256').write_text(f'{digest}  {output.name}\n', encoding='utf-8')
     manifest = {'bundle': info['CFBundleIdentifier'], 'version': info['CFBundleShortVersionString'],
-                'build': info['CFBundleVersion'], 'architectures': architectures, 'unsigned': True,
+                'build': info['CFBundleVersion'], 'architectures': architectures, 'unsigned': not usb,
                 'name': output.name, 'bytes': output.stat().st_size, 'sha256': digest}
+    if usb:
+        manifest['signing'] = 'ad-hoc'
     manifest['sourceCommit'] = os.environ.get('MIXN_SOURCE_SHA')
     manifest['actionsRun'] = os.environ.get('GITHUB_RUN_ID')
     output.with_suffix('.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
