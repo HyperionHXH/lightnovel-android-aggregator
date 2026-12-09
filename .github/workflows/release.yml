@@ -41,7 +41,7 @@ jobs:
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
-  ios:
+  ios-build:
     needs: source
     uses: ./.github/workflows/ios.yml
     with:
@@ -50,7 +50,7 @@ jobs:
       contents: read
 
   release:
-    needs: [source, ios]
+    needs: [source, ios-build]
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -66,15 +66,15 @@ jobs:
         shell: bash
         env:
           RELEASE_INPUT_TAG: ${{ needs.source.outputs.tag }}
-          GATED_IOS_VERSION: ${{ needs.ios.outputs.version }}
+          IOS_BUILD_VERSION: ${{ needs.ios-build.outputs.version }}
         run: |
           tag="$RELEASE_INPUT_TAG"
           if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
             echo "Invalid release tag: $tag" >&2
             exit 1
           fi
-          if [[ "${tag#v}" != "$GATED_IOS_VERSION" ]]; then
-            echo "Release tag differs from the tested Android/iOS source version" >&2
+          if [[ "${tag#v}" != "$IOS_BUILD_VERSION" ]]; then
+            echo "Release tag differs from the Android/iOS build source version"
             exit 1
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
@@ -145,7 +145,7 @@ jobs:
             ${{ steps.package.outputs.apk }}.sha256
           if-no-files-found: error
 
-      - name: Download gated iOS unsigned deliverable
+      - name: Download unsigned iPhoneOS build
         uses: actions/download-artifact@v4
         with:
           name: mixn-ios-unsigned

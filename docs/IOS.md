@@ -110,15 +110,13 @@ python scripts/ios/run_usb_acceptance.py <产物目录> --source <完整提交SH
 
 首轮 USB 验收：[构建 48118523041](https://github.com/HyperionHXH/lightnovel-android-aggregator/actions/runs/48118523041)，源码 `0055472`。iPhone 6s Plus（iOS 15.8.3）通过 6 项阅读检查：轻之国度、轻书架各直接打开第 2 章、恢复段落位置、跨卷切到第 3 章。已核对验收包与实屏截图的 SHA-256；未覆盖安装正式 Mixn。
 
-## 云端验收与发布
+## 联合发布与可选云端巡检
 
-[`iOS Acceptance`](../.github/workflows/ios.yml) 的 `full` 模式用于补充模拟器证据，正式联合发布始终走完整门槛：版本契约 → 无签名 device Release → XCTest → 生产页面巡检 → 截图/录屏核验。失败保留诊断，但不上传正式可交付 IPA。
+发布前完成 Android 定向检查，以及待发源码的 USB 真机验收。验收通过才推版本标签；[`release.yml`](../.github/workflows/release.yml) 在 GitHub 从同一标签构建生产签名 APK 和无签名 arm64 IPA，运行 Android 测试和 Lint，不启动 iOS 模拟器。验收包不进入 Release。
 
-CI 还显式开启 `RUN_MIXN_LIVE_SMOKE=1` 原生匿名联网检查：LK 的公开列表/详情/目录资源一致性，以及 LNS 真实握手后服务器要求搜索认证的边界。不能由此宣称 LNS 登录后作者、付费阅读、注册邮件、签到或私信的真实账号验收已通过；这些由脱敏协议回归覆盖，并需使用者在自己的设备/账号确认。默认本地 XCTest 不联网。
+需要补充覆盖时，可手动运行 [`ios.yml`](../.github/workflows/ios.yml) 的 `full` 模式，执行 XCTest、界面巡检和截图/录屏核验，不是发布前置条件。该模式另有匿名联网检查，不等于真实账号下载或付费操作验收。
 
-下载成功 run 的 `mixn-ios-unsigned` 和 `mixn-ios-acceptance` 到独立的 `release_ios/<RUN_ID>/`，核对 SHA-256、IPA 元数据和每张图；不要用别的提交的截图作为证据。双端功能更新创建新标签及 Release；平台独有同版本修复须获明确授权、同步默认分支文档与对应附件/摘要/来源，不能只停留在 Actions 临时附件。公开下载后再次核验摘要，不移动历史标签或覆盖无关平台附件。
-
-以后的新版本 `v*` 统一发布由双端门槛约束：iOS 验收成功后才构建、验证 Android 签名 APK；两者都通过才发布 APK 与 unsigned IPA。普通功能/bug 在同一分支和 PR 中维护，见 [`双端功能对照`](PLATFORM_PARITY.md)。
+正式产物核对版本、SHA-256 和标签提交；发布后从公开入口重新下载校验。普通功能和修复在同一开发线维护。平台独有同版本修复须获授权，只更新对应附件，不移动历史标签。见[双端功能对照](PLATFORM_PARITY.md)。
 
 ## 免责声明
 

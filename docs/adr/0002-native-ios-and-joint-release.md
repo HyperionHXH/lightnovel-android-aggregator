@@ -16,9 +16,8 @@ Android Compose、Cronet、Keystore、DataStore、WorkManager 和 SAF 不能直�
 3. 协议语义由 `contracts/` 的脱敏响应约束，两端真实 Adapter 各自执行；功能语义逐项维护在 `docs/PLATFORM_PARITY.md`。源资源组合键、来源认证隔离、付费权限、专用字体、缓存所有权继续遵守 ADR0001。
 4. iOS 会话进 Keychain，离线下载逐章原子检查点、临时内容按限额淘汰。系统文件夹授权用于导出，私有文件所有者负责删除；不照搬 Android SAF 内部存储布局。
 5. 不用私有 API 模拟音量键接管、强制后台常驻、签名绕过或静默安装。后台刷新是系统调度的最早时间，不能冒充 Android 六小时周期保证；详见 `docs/IOS.md`。
-6. XcodeGen 与固定 Xcode 在 macOS CI 生成工程，分别产生 arm64 iPhoneOS 无签名 Release IPA、模拟器 XCTest/XCUITest、原生截图和录屏。自动完整性核验后仍须下载目视截图；不能用语法检查或图片哈希当界面验收。
-   Windows 日常开发可另走 GitHub 仅编译 + 独立包 USB 真机验收，不重复完整的模拟器巡检；正式联合发布仍使用完整门槛。
-7. 未来新版本标签由联合门槛控制，双端都通过后发布 APK + unsigned IPA。本次先通过 iOS 全部门槛，再仅给既有 `v1.22.2` 追加新 IPA/摘要，不移动标签、不替换已发布 Android 文件。未通过则不发。
+6. Windows 用 GitHub macOS 构建正式 arm64 IPA 和独立验收包，再用 USB iPhone 执行行为验收。模拟器 XCTest/XCUITest 与截图录屏保留为手动补验，不阻塞日常开发或正式发布。未通过的检查不得记为通过。
+7. 双端验收通过后才推新版本标签。正式流水线从同一标签提交打包 Android 签名 APK 和 iOS 无签名 IPA；独立验收包不发布。
 8. 已发布版本的平台独有修复经该平台原生验收、用户明确授权发布后，可只更新既有 Release 的对应平台安装包、摘要与来源清单；不提升无改动平台版本、不替换其附件、不移动既有标签。必须同时更新默认分支 README/安装说明和 Release 说明，并从公开下载入口重新下载核验。只提供 Actions 临时附件不算完成发布；IPA 同版本修订以精确源提交和 SHA-256 区分。
 
 ## 理由

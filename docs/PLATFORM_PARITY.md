@@ -44,11 +44,10 @@
 - `contracts/lns-author-cases.json` 被 Android 真实 LNS gateway 和 iOS 真实 parser 的测试同时读取，约束作者优先级/上传者排除。
 - `contracts/lk-book.json` 被两端 LK 解析测试读取，约束章节统计、作者和标签。新增协议 bug 应先在同一目录加入来源的脱敏响应，再让两端真实 Adapter 测试消费，不复制被测逻辑。
 - `scripts/ios/check_contract.py` 防止两端版本静默不一致。它是清单/配置检查，**不是功能对等证明**。
-- UI 改动分别运行 Android instrumentation 和 iOS XCTest/XCUITest；不能用浏览器手机尺寸或 Swift 语法检查代替 iOS 原生执行。
+- UI 改动分别使用 Android 原生界面和 iOS USB 真机验证；iOS 模拟器 XCTest/XCUITest 可按需补验。编译成功不等于界面验收。
 
 ## 发布规则
 
-普通开发分支只跑构建/测试，不创建 Release。未来新 `v*` 标签由双端工作流执行，iOS验收与Android签名构建全部成功后才上传两端产物。
-手动发布也必须先解析已经存在的版本标签，两端检出同一不可变提交；不能用主分支的新源码重新编译旧标签。IPA 和原生巡检清单保存实际源码提交与 Actions run。当前初次追加 iOS 的例外则在交付记录中明确其提交不同于早先 Android 标签。
+普通开发分支不创建 Release。Android 定向检查及 iOS USB 真机验收通过后才推 `v*` 标签。自动和手动发布都从同一不可变标签提交构建、核对版本并打包，不强制云端 iOS 巡检。IPA 来源清单记录实际源码提交与 Actions run。
 
-`v1.22.2` 首次追加 iOS 及同版本修复属于历史例外，不移动旧标签、不替换其 APK。`1.23.0 / 39` 下载功能改动同时影响两端，按联合门槛创建新版本；发布前必须完成本机 Android 原生下载路径和云端 iOS XCTest/XCUITest、截图目视及产物核验。
+`v1.22.2` 首次追加 iOS 及同版本修复属于历史例外；不移动旧标签，不替换其 APK。
