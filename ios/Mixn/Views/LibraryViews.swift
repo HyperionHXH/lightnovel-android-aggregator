@@ -378,11 +378,7 @@ struct DiscoverView: View {
                 }
                 .listRowInsets(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
             }
-            Section(header: HStack {
-                Text(feed.title)
-                Spacer()
-                if !state.items.isEmpty { Text("\(state.items.count) 本").font(.caption2).foregroundColor(.secondary) }
-            }) {
+            Section(header: Text(feed.title)) {
                 if let error = state.error { InlineSourceError(message: error) { Task { await load() } } }
                 if let error = state.metadataError { InlineSourceError(message: error) { Task { await load() } } }
                 if let error = app.sourceErrors[selectedSource] { InlineSourceError(message: error); NavigationLink("来源账户", destination: AccountView(sourceID: selectedSource)) }
@@ -395,7 +391,7 @@ struct DiscoverView: View {
                 if state.hasMore {
                     Button { Task { await load(append: true) } } label: { if state.loading { ProgressView() } else { Text("加载更多") } }
                         .disabled(state.loading).accessibilityIdentifier("discover.loadMore")
-                } else if state.loaded && !state.items.isEmpty { Text("已加载全部 \(state.items.count) 本").font(.caption).foregroundColor(.secondary) }
+                }
             }
         }
         .listStyle(.insetGrouped).navigationTitle("发现")
@@ -441,8 +437,7 @@ struct SearchView: View {
                     ForEach(SourceID.allCases) { Text($0.title).tag(Optional($0)) }
                 }.pickerStyle(.segmented)
             }
-            if submitted.isEmpty { Section { Text("输入关键词，搜索各来源的真实作品").foregroundColor(.secondary) } }
-            else {
+            if !submitted.isEmpty {
                 ForEach(SourceID.allCases.filter { selectedSource == nil || selectedSource == $0 }) { source in
                     results(source)
                 }
@@ -462,7 +457,7 @@ struct SearchView: View {
     }
     @ViewBuilder private func results(_ source: SourceID) -> some View {
         let state = model.state(source.rawValue)
-        Section(header: HStack { Text(source.title); Spacer(); if state.total > 0 { Text("\(state.total) 本") } }) {
+        Section(header: Text(source.title)) {
             if let error = state.error { InlineSourceError(message: error) { Task { await load(source) } } }
             if let error = state.metadataError { InlineSourceError(message: error) { Task { await load(source) } } }
             if state.loading && state.items.isEmpty { ProgressView("正在搜索…") }
@@ -552,7 +547,7 @@ private struct ShelfContentView: View {
                 if let error = library.storageError { InlineSourceError(message: error) }
             }
             if downloadedOnly || downloadTab {
-                if library.records.isEmpty { Text("暂无离线书籍。可在书籍详情下载全书或指定分卷。").foregroundColor(.secondary) }
+                if library.records.isEmpty { Text("暂无离线书籍").foregroundColor(.secondary) }
                 ForEach(library.records) { record in
                     Section {
                         Button { offlineBookKey = record.novel.key } label: { NovelCardView(novel: record.novel, updated: library.updated.contains(record.novel.id)) }
@@ -565,11 +560,7 @@ private struct ShelfContentView: View {
                 let signedOutSources = SourceID.allCases.filter { !(app.sessions[$0]?.loggedIn ?? app.source($0).session.loggedIn) }
                 ForEach(signedInSources) { source in
                     let sourceItems = cards.state(source.rawValue).items
-                    Section(header: HStack {
-                        Text(source.title)
-                        Spacer()
-                        if !sourceItems.isEmpty { Text("\(sourceItems.count) 本").font(.caption2).foregroundColor(.secondary) }
-                    }) {
+                    Section(header: Text(source.title)) {
                         if model.loading.contains(source) && sourceItems.isEmpty { ProgressView("同步书架…") }
                         if let error = model.errors[source] { InlineSourceError(message: error) { Task { await model.load(source, app: app) } } }
                         if let error = cards.state(source.rawValue).metadataError { InlineSourceError(message: error) { cards.replace(channel: source.rawValue, items: model.items[source] ?? [], source: app.source(source), app: app) } }

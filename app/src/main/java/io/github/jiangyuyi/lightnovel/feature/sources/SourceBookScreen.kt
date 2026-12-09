@@ -242,7 +242,8 @@ fun SourceBookScreen(
                                 Text(
                                     when {
                                         state.bookDownloaded -> "全书已下载"
-                                        offline?.status == OfflineDownloadStatus.QUEUED -> "等待下载"
+                                        offline?.status == OfflineDownloadStatus.QUEUED ->
+                                            if (offline?.error != null) "等待重试" else "等待下载"
                                         offline?.status == OfflineDownloadStatus.DOWNLOADING ->
                                             "下载中 ${offline.completedChapters}/${offline.totalChapters}"
                                         offline?.status == OfflineDownloadStatus.FAILED -> "重试下载"

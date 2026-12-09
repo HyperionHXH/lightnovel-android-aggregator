@@ -7,6 +7,9 @@ import io.github.jiangyuyi.lightnovel.core.source.NovelKey
 import io.github.jiangyuyi.lightnovel.core.source.SourceErrorKind
 import io.github.jiangyuyi.lightnovel.core.source.SourceException
 import io.github.jiangyuyi.lightnovel.core.source.SourceRegistry
+import io.github.jiangyuyi.lightnovel.core.source.isRetryableDownloadError
+import io.github.jiangyuyi.lightnovel.core.source.retryAfterMillisOf
+import io.github.jiangyuyi.lightnovel.core.source.toSourceErrorKind
 import io.github.jiangyuyi.lightnovel.core.source.VolumeSummary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
@@ -18,13 +21,14 @@ internal class OfflineDownloader(
     private val chapterFonts: ChapterFontAccess = EmptyChapterFontAccess,
     private val onUpdated: (OfflineBookRecord) -> Unit = {},
     private val now: () -> Long = System::currentTimeMillis,
+    private val pacer: OfflineRequestPacer = OfflineRequestPacer(),
 ) {
     suspend fun download(novelKey: NovelKey, selectedVolumeId: String? = null): OfflineBookRecord {
         val detailProvider = registry.detailProvider(novelKey.sourceId)
             ?: throw SourceException(SourceErrorKind.UNKNOWN, "该来源不支持书籍详情")
         val readerProvider = registry.readerProvider(novelKey.sourceId)
             ?: throw SourceException(SourceErrorKind.UNKNOWN, "该来源不支持离线阅读")
-        val detail = detailProvider.getNovelDetail(novelKey)
+        val detail = request(novelKey.sourceId) { detailProvider.getNovelDetail(novelKey) }
         val allVolumes = loadAllVolumes(novelKey)
         val targetVolumes = selectedVolumeId?.let { remoteId ->
             allVolumes.filter { it.key.remoteId == remoteId }.ifEmpty {
@@ -76,8 +80,12 @@ internal class OfflineDownloader(
             coroutineContext.ensureActive()
             if (chapter.key.remoteId in record.downloadedChapterIds) return@forEach
             try {
-                val content = readerProvider.getChapter(novelKey, chapter.key)
-                chapterFonts.retainForOffline(content.fontUrl)
+                val content = request(novelKey.sourceId) {
+                    readerProvider.getChapter(novelKey, chapter.key)
+                }
+                if (!content.fontUrl.isNullOrBlank()) {
+                    request(novelKey.sourceId) { chapterFonts.retainForOffline(content.fontUrl) }
+                }
                 coroutineContext.ensureActive()
                 store.writeChapter(novelKey, content)
                 record = persist(
@@ -90,12 +98,18 @@ internal class OfflineDownloader(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
+                val retryable = error.isRetryableDownloadFailure()
+                val message = error.downloadFailureMessage(retrying = retryable)
                 record = persist(
                     record.copy(
                         failedChapters = record.failedChapters +
-                            (chapter.key.remoteId to error.safeMessage("章节下载失败")),
-                        status = OfflineDownloadStatus.FAILED,
-                        error = error.safeMessage("下载失败"),
+                            (chapter.key.remoteId to message),
+                        status = if (retryable) {
+                            OfflineDownloadStatus.QUEUED
+                        } else {
+                            OfflineDownloadStatus.FAILED
+                        },
+                        error = message,
                         updatedAtMillis = now(),
                     ),
                 )
@@ -117,7 +131,9 @@ internal class OfflineDownloader(
         return buildList {
             var pageNumber = 1
             do {
-                val page = provider.getVolumes(novelKey, pageNumber, PAGE_SIZE)
+                val page = request(novelKey.sourceId) {
+                    provider.getVolumes(novelKey, pageNumber, PAGE_SIZE)
+                }
                 addAll(page.items)
                 pageNumber += 1
                 if (pageNumber > MAX_PAGES) {
@@ -135,7 +151,9 @@ internal class OfflineDownloader(
         return buildList {
             var pageNumber = 1
             do {
-                val page = provider.getChapters(novelKey, volume.key, pageNumber, PAGE_SIZE)
+                val page = request(novelKey.sourceId) {
+                    provider.getChapters(novelKey, volume.key, pageNumber, PAGE_SIZE)
+                }
                 addAll(page.items)
                 pageNumber += 1
                 if (pageNumber > MAX_PAGES) {
@@ -152,16 +170,30 @@ internal class OfflineDownloader(
         return record
     }
 
-    private fun Throwable.safeMessage(fallback: String): String = message
-        .orEmpty()
-        .lineSequence()
-        .firstOrNull()
-        .orEmpty()
-        .take(160)
-        .ifBlank { fallback }
+    private suspend fun <T> request(sourceId: String, block: suspend () -> T): T {
+        var retries = 0
+        while (true) {
+            coroutineContext.ensureActive()
+            try {
+                return pacer.run(sourceId, block)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                val kind = error.toSourceErrorKind()
+                if (!kind.isRetryableDownloadError() || retries >= MAX_REQUEST_RETRIES) throw error
+                val retryAfter = error.retryAfterMillisOf()
+                // Long server-requested pauses are retried by WorkManager instead of
+                // blocking this worker; the shared pacer still holds the cooldown.
+                if (retryAfter != null && retryAfter > MAX_INLINE_RETRY_AFTER_MILLIS) throw error
+                retries += 1
+            }
+        }
+    }
 
     private companion object {
         const val PAGE_SIZE = 50
         const val MAX_PAGES = 1_000
+        const val MAX_REQUEST_RETRIES = 2
+        const val MAX_INLINE_RETRY_AFTER_MILLIS = 30_000L
     }
 }

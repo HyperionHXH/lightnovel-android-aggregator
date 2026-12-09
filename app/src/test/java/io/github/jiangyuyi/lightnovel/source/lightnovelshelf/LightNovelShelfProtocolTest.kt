@@ -33,6 +33,18 @@ class LightNovelShelfProtocolTest {
     }
 
     @Test
+    fun `rate limited envelope is not reported as a server failure`() {
+        val envelope = Json.parseToJsonElement(
+            """{"Success":false,"Status":429,"Msg":"too many requests"}""",
+        )
+
+        val error = runCatching { ShelfResponseDecoder().unwrap(envelope) }.exceptionOrNull()
+
+        assertTrue(error is SourceException)
+        assertEquals(SourceErrorKind.RATE_LIMITED, (error as SourceException).kind)
+    }
+
+    @Test
     fun `search matches authors using the official combined title author mode`() = runTest {
         val legacyCover =
             "https://img.example/7.webp?placeholder=LEHV6nWB2yk8pyo0adR*#.7kCMdnj&t=signed-token"

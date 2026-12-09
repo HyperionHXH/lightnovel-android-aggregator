@@ -296,10 +296,11 @@ internal class OkHttpShelfSignalRConnection(
 
 private fun String.toHubException(): SourceException {
     val lower = lowercase()
-    val kind = if ("unauthorized" in lower || "401" in lower) {
-        SourceErrorKind.AUTHENTICATION
-    } else {
-        SourceErrorKind.SERVER
+    val kind = when {
+        "unauthorized" in lower || "401" in lower -> SourceErrorKind.AUTHENTICATION
+        "429" in lower || "too many requests" in lower || "rate limit" in lower ->
+            SourceErrorKind.RATE_LIMITED
+        else -> SourceErrorKind.SERVER
     }
     return SourceException(kind, this)
 }

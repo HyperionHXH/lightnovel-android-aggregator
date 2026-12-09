@@ -130,6 +130,25 @@ final class KingdomSourceTests: XCTestCase {
         catch let error as SourceFailure { XCTAssertEqual(error, .server("余额不足")) }
     }
 
+    @MainActor func testChapterRecognizesTransportAndBusinessRateLimits() async throws {
+        for status in [200, 429] {
+            let source = makeSource { _ in (status, Data(#"{"code":429}"#.utf8)) }
+            do {
+                _ = try await source.chapter(novel: ResourceKey(.kingdom, "7"), chapter: ResourceKey(.kingdom, "2"))
+                XCTFail("Expected the rate limit")
+            } catch let error as SourceFailure { XCTAssertEqual(error, .rateLimited(retryAfter: nil)) }
+        }
+    }
+
+    func testHTTPRetryAfterRespectsServerWaitAndDoesNotMakeForbiddenRetryable() {
+        let seconds = HTTPResult(status: 429, data: Data(), headers: ["rEtRy-AfTeR": "45"])
+        XCTAssertEqual(seconds.failure("HTTP 429"), .rateLimited(retryAfter: 45))
+        let date = HTTPResult(status: 503, data: Data(), headers: ["Retry-After": "Tue, 01 Jan 2099 00:00:00 GMT"])
+        XCTAssertGreaterThan(date.retryAfter ?? 0, 3600)
+        XCTAssertEqual(HTTPResult(status: 403, data: Data(), headers: ["Retry-After": "45"]).failure("禁止访问"), .server("禁止访问"))
+        XCTAssertNil(HTTPResult(status: 429, data: Data(), headers: ["Retry-After": "-1"]).retryAfter)
+    }
+
     @MainActor func testPublishReplyUsesStructuredMentionsMediaStringAndRatingScope() async throws {
         let secrets = KingdomMemorySecrets()
         secrets.values["light_novel_kingdom.security_key"] = "lk-secret"

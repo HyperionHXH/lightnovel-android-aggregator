@@ -207,12 +207,5 @@ private fun SourceResultHeader(source: SourceSearchUiState) {
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
         )
-        if (source.items.isNotEmpty()) {
-            Text(
-                "${source.items.size} 本",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
     }
 }

@@ -89,6 +89,23 @@ class LightNovelShelfAuthTest {
     }
 
     @Test
+    fun `http rate limit keeps the server retry after hint`() = runTest {
+        val api = authApi { _, _ ->
+            ShelfHttpResponse(
+                429,
+                """{"Success":false,"Msg":"slow down"}""",
+                retryAfterMillis = 12_000,
+            )
+        }
+
+        val error = runCatching { api.login("user@example.com", "password") }.exceptionOrNull()
+
+        assertTrue(error is SourceException)
+        assertEquals(SourceErrorKind.RATE_LIMITED, (error as SourceException).kind)
+        assertEquals(12_000L, (error as SourceException).retryAfterMillis)
+    }
+
+    @Test
     fun `business login failure with unknown status remains an authentication error`() = runTest {
         val api = authApi { _, _ ->
             ShelfHttpResponse(200, """{"Success":false,"Status":7,"Msg":"用户不存在"}""")

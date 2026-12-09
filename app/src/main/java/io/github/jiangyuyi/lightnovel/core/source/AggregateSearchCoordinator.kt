@@ -21,6 +21,7 @@ class SourceException(
     val kind: SourceErrorKind,
     message: String,
     cause: Throwable? = null,
+    val retryAfterMillis: Long? = null,
 ) : Exception(message, cause)
 
 sealed interface SourceSearchEvent {
@@ -88,13 +89,10 @@ class AggregateSearchCoordinator(
 }
 
 private fun Throwable.toFailure(source: SourceDescriptor): SourceSearchEvent.Failure {
-    val kind = when (this) {
-        is TimeoutCancellationException -> SourceErrorKind.TIMEOUT
-        is SourceException -> kind
-        else -> SourceErrorKind.UNKNOWN
-    }
+    val kind = toSourceErrorKind()
     val safeMessage = when (kind) {
         SourceErrorKind.TIMEOUT -> "${source.displayName} 请求超时"
+        SourceErrorKind.RATE_LIMITED -> "${source.displayName} 请求过于频繁，请稍后重试"
         else -> message?.takeIf { it.isNotBlank() } ?: "${source.displayName} 请求失败"
     }
     return SourceSearchEvent.Failure(source, kind, safeMessage)

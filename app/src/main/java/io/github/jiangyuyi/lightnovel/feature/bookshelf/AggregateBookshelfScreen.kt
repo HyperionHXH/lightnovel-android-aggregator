@@ -616,7 +616,7 @@ private fun downloadDirectoryLabel(value: String?): String = value?.let { uri ->
 } ?: "应用专用目录 · 应用数据/offline_library"
 
 private fun offlineStatusLabel(record: OfflineBookRecord): String = when (record.status) {
-    OfflineDownloadStatus.QUEUED -> "等待下载"
+    OfflineDownloadStatus.QUEUED -> record.error ?: "等待下载"
     OfflineDownloadStatus.DOWNLOADING -> "正在下载 · ${record.downloadSummary()}"
     OfflineDownloadStatus.COMPLETE -> "${if (record.isFullyDownloaded()) "全书已下载" else "部分已下载"} · ${record.downloadSummary()}"
     OfflineDownloadStatus.FAILED -> record.error ?: "下载失败"

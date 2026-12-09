@@ -5,9 +5,8 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import io.github.jiangyuyi.lightnovel.LightNovelApplication
 import io.github.jiangyuyi.lightnovel.core.source.NovelKey
-import io.github.jiangyuyi.lightnovel.core.source.SourceErrorKind
-import io.github.jiangyuyi.lightnovel.core.source.SourceException
-import java.io.IOException
+import io.github.jiangyuyi.lightnovel.core.source.isRetryableDownloadError
+import io.github.jiangyuyi.lightnovel.core.source.toSourceErrorKind
 import kotlinx.coroutines.CancellationException
 
 class OfflineDownloadWorker(
@@ -24,27 +23,14 @@ class OfflineDownloadWorker(
                 novelKey = NovelKey(sourceId, novelId),
                 selectedVolumeId = inputData.getString(KEY_VOLUME_ID),
                 requestId = inputData.getString(KEY_REQUEST_ID).orEmpty(),
+                attempt = runAttemptCount,
             )
             Result.success()
         } catch (error: CancellationException) {
             throw error
-        } catch (error: SourceException) {
-            when (error.kind) {
-                SourceErrorKind.TIMEOUT,
-                SourceErrorKind.RATE_LIMITED,
-                SourceErrorKind.NETWORK,
-                SourceErrorKind.SERVER,
-                -> Result.retry()
-
-                SourceErrorKind.AUTHENTICATION,
-                SourceErrorKind.PARSING,
-                SourceErrorKind.UNKNOWN,
-                -> Result.failure()
-            }
-        } catch (_: IOException) {
-            Result.retry()
-        } catch (_: Throwable) {
-            Result.failure()
+        } catch (error: Throwable) {
+            val retryable = error.toSourceErrorKind().isRetryableDownloadError()
+            if (retryable && runAttemptCount + 1 < MAX_ATTEMPTS) Result.retry() else Result.failure()
         }
     }
 
@@ -53,5 +39,6 @@ class OfflineDownloadWorker(
         const val KEY_NOVEL_ID = "novel_id"
         const val KEY_VOLUME_ID = "volume_id"
         const val KEY_REQUEST_ID = "request_id"
+        const val MAX_ATTEMPTS = 3
     }
 }

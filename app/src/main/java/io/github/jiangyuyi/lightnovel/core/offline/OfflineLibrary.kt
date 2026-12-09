@@ -70,6 +70,7 @@ class OfflineLibrary internal constructor(
     private val bookLocks = ConcurrentHashMap<NovelKey, Mutex>()
     private val deleting = ConcurrentHashMap.newKeySet<NovelKey>()
     private val bookRevision = AtomicLong()
+    private val requestPacer = OfflineRequestPacer()
     private fun bookLock(key: NovelKey): Mutex = bookLocks.getOrPut(key) { Mutex() }
 
     init {
@@ -267,23 +268,39 @@ class OfflineLibrary internal constructor(
         result.exportedChapters to result.skippedChapters
     }
 
-    internal suspend fun executeDownload(novelKey: NovelKey, selectedVolumeId: String?, requestId: String = ""): Unit = bookLock(novelKey).withLock {
+    internal suspend fun executeDownload(
+        novelKey: NovelKey,
+        selectedVolumeId: String?,
+        requestId: String = "",
+        attempt: Int = 0,
+    ): Unit = bookLock(novelKey).withLock {
         coroutineContext.ensureActive()
         val queued = store.readBook(novelKey)
         if (novelKey in deleting || queued == null || queued.requestId != requestId) return@withLock
         val activeStore = store
-        val downloader = OfflineDownloader(registry, activeStore, chapterFonts, onUpdated = ::publish)
+        val downloader = OfflineDownloader(
+            registry,
+            activeStore,
+            chapterFonts,
+            onUpdated = ::publish,
+            pacer = requestPacer,
+        )
         try {
             downloader.download(novelKey, selectedVolumeId)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
             val current = activeStore.readBook(novelKey)?.takeUnless { novelKey in deleting }
-            if (current != null) {
+            if (current != null && (requestId.isBlank() || current.requestId == requestId)) {
+                val retryPending = error.isRetryableDownloadFailure() &&
+                    attempt + 1 < OfflineDownloadWorker.MAX_ATTEMPTS
                 val failed = current.copy(
-                    status = OfflineDownloadStatus.FAILED,
-                    error = error.message.orEmpty().lineSequence().firstOrNull().orEmpty().take(160)
-                        .ifBlank { "下载失败" },
+                    status = if (retryPending) {
+                        OfflineDownloadStatus.QUEUED
+                    } else {
+                        OfflineDownloadStatus.FAILED
+                    },
+                    error = error.downloadFailureMessage(retrying = retryPending),
                     updatedAtMillis = System.currentTimeMillis(),
                 )
                 activeStore.writeBook(failed)

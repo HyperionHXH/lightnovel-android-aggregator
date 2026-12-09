@@ -2,6 +2,8 @@ package io.github.jiangyuyi.lightnovel.core.offline
 
 import io.github.jiangyuyi.lightnovel.core.source.ChapterContent
 import io.github.jiangyuyi.lightnovel.core.reader.ChapterFontAccess
+import io.github.jiangyuyi.lightnovel.core.network.ApiException
+import io.github.jiangyuyi.lightnovel.core.reader.ChapterFontException
 import io.github.jiangyuyi.lightnovel.core.source.ChapterKey
 import io.github.jiangyuyi.lightnovel.core.source.ChapterSummary
 import io.github.jiangyuyi.lightnovel.core.source.DetailProvider
@@ -94,6 +96,119 @@ class OfflineDownloaderTest {
 
         assertFalse(store.hasChapter(source.novelKey, source.chapterKey("1")))
         assertEquals(OfflineDownloadStatus.FAILED, store.readBook(source.novelKey)?.status)
+    }
+
+    @Test
+    fun `transient font failure retries the font without fetching chapter text again`() = runTest {
+        val source = FakeDownloadSource()
+        val store = OfflineFileStore(temporaryFolder.newFolder("font-retry"))
+        val waits = mutableListOf<Long>()
+        var fontRequests = 0
+        val fonts = object : ChapterFontAccess {
+            override suspend fun load(fontUrl: String?): FontFamily? {
+                if (++fontRequests == 1) {
+                    throw ChapterFontException("字体限流", ApiException("slow", 429, retryAfterMillis = 20_000))
+                }
+                return null
+            }
+        }
+        val record = OfflineDownloader(SourceRegistry(listOf(source)), store, fonts, pacer = testPacer(waits))
+            .download(source.novelKey)
+        assertEquals(OfflineDownloadStatus.COMPLETE, record.status)
+        assertEquals(listOf("1", "2"), source.chapterRequests)
+        assertEquals(3, fontRequests)
+        assertEquals(listOf(20_000L), waits)
+    }
+
+    @Test
+    fun `transient chapter failure retries the same chapter and keeps going`() = runTest {
+        val source = FakeDownloadSource()
+        source.failingChapterId = "2"
+        source.failuresRemaining = 1
+        source.failure = SourceException(SourceErrorKind.NETWORK, "offline")
+        val store = OfflineFileStore(temporaryFolder.newFolder("transient-retry"))
+        val downloader = OfflineDownloader(
+            SourceRegistry(listOf(source)),
+            store,
+            RecordingChapterFonts(),
+            pacer = testPacer(),
+        )
+
+        val result = downloader.download(source.novelKey)
+
+        assertEquals(OfflineDownloadStatus.COMPLETE, result.status)
+        assertEquals(listOf("1", "2", "2"), source.chapterRequests)
+    }
+
+    @Test
+    fun `exhausted transient retries stay queued with the saved checkpoint`() = runTest {
+        val source = FakeDownloadSource()
+        source.failingChapterId = "2"
+        source.failuresRemaining = Int.MAX_VALUE
+        source.failure = SourceException(SourceErrorKind.NETWORK, "offline")
+        val store = OfflineFileStore(temporaryFolder.newFolder("transient-exhausted"))
+        val downloader = OfflineDownloader(
+            SourceRegistry(listOf(source)),
+            store,
+            RecordingChapterFonts(),
+            pacer = testPacer(),
+        )
+
+        val error = runCatching { downloader.download(source.novelKey) }.exceptionOrNull()
+        val record = store.readBook(source.novelKey)!!
+
+        assertTrue(error is SourceException)
+        assertEquals(setOf("1"), record.downloadedChapterIds)
+        assertEquals(OfflineDownloadStatus.QUEUED, record.status)
+        assertEquals("网络连接中断，稍后自动重试", record.error)
+        assertEquals(3, source.chapterRequests.count { it == "2" })
+    }
+
+    @Test
+    fun `authentication failure is permanent and not retried`() = runTest {
+        val source = FakeDownloadSource()
+        source.failingChapterId = "1"
+        source.failuresRemaining = Int.MAX_VALUE
+        source.failure = SourceException(SourceErrorKind.AUTHENTICATION, "请先登录")
+        val store = OfflineFileStore(temporaryFolder.newFolder("permanent-auth"))
+        val downloader = OfflineDownloader(
+            SourceRegistry(listOf(source)),
+            store,
+            RecordingChapterFonts(),
+            pacer = testPacer(),
+        )
+
+        runCatching { downloader.download(source.novelKey) }
+        val record = store.readBook(source.novelKey)!!
+
+        assertEquals(OfflineDownloadStatus.FAILED, record.status)
+        assertEquals("登录状态已失效，请重新登录该来源", record.error)
+        assertEquals(listOf("1"), source.chapterRequests)
+    }
+
+    @Test
+    fun `rate limited chapter waits for retry after before retrying`() = runTest {
+        val source = FakeDownloadSource()
+        source.failingChapterId = "1"
+        source.failuresRemaining = 1
+        source.failure = SourceException(
+            SourceErrorKind.RATE_LIMITED,
+            "slow down",
+            retryAfterMillis = 20_000,
+        )
+        val waits = mutableListOf<Long>()
+        val store = OfflineFileStore(temporaryFolder.newFolder("rate-limited"))
+        val downloader = OfflineDownloader(
+            SourceRegistry(listOf(source)),
+            store,
+            RecordingChapterFonts(),
+            pacer = testPacer(waits),
+        )
+
+        val result = downloader.download(source.novelKey)
+
+        assertEquals(OfflineDownloadStatus.COMPLETE, result.status)
+        assertEquals(listOf(20_000L), waits)
     }
 
     @Test
@@ -214,6 +329,9 @@ class OfflineDownloaderTest {
         var removeSecondVolume = false
         var removeFirstChapter = false
         var relocked = false
+        var failingChapterId: String? = null
+        var failuresRemaining = 0
+        var failure: Throwable? = null
 
         override suspend fun getNovelDetail(key: NovelKey) = NovelDetail(
             NovelSummary(key, "测试书"),
@@ -251,6 +369,11 @@ class OfflineDownloaderTest {
 
         override suspend fun getChapter(novelKey: NovelKey, chapterKey: ChapterKey): ChapterContent {
             chapterRequests += chapterKey.remoteId
+            val injected = failure
+            if (injected != null && failuresRemaining > 0 && chapterKey.remoteId == failingChapterId) {
+                failuresRemaining -= 1
+                throw injected
+            }
             if (failChapterTwo && chapterKey.remoteId == "2") {
                 throw SourceException(SourceErrorKind.NETWORK, "offline")
             }
@@ -272,6 +395,18 @@ class OfflineDownloaderTest {
             title = "第 $remoteId 章",
             order = remoteId.toInt(),
             locked = locked && !unlocked,
+        )
+    }
+
+    private fun testPacer(waits: MutableList<Long> = mutableListOf()): OfflineRequestPacer {
+        var now = 0L
+        return OfflineRequestPacer(
+            spacingMillis = 0L,
+            nowMillis = { now },
+            sleep = { wait ->
+                waits += wait
+                now += wait
+            },
         )
     }
 

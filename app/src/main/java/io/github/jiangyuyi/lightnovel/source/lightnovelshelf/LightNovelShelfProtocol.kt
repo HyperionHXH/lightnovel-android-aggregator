@@ -406,10 +406,10 @@ internal class ShelfResponseDecoder(
             ?: throw SourceException(SourceErrorKind.PARSING, "轻书架响应缺少成功状态")
         if (!success) {
             val status = envelope.value("Status", "status")?.jsonPrimitive?.intOrNull
-            val kind = if (status == 401 || status == -100 || status == 1001) {
-                SourceErrorKind.AUTHENTICATION
-            } else {
-                SourceErrorKind.SERVER
+            val kind = when {
+                status == 401 || status == -100 || status == 1001 -> SourceErrorKind.AUTHENTICATION
+                status == 429 -> SourceErrorKind.RATE_LIMITED
+                else -> SourceErrorKind.SERVER
             }
             throw SourceException(
                 kind,

@@ -297,14 +297,7 @@ private fun OtherSettingsSection(
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("新手引导", fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "重新查看外观、阅读器和使用入口设置",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Text("新手引导", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                 TextButton(onClick = onRestartOnboarding) { Text("打开") }
             }
         }
@@ -313,10 +306,7 @@ private fun OtherSettingsSection(
             colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         ) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("数据与统计", fontWeight = FontWeight.SemiBold)
-                    Text("阅读记录、离线下载、缓存和存储位置", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                Text("数据与统计", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                 TextButton(onClick = onDataAndStorage) { Text("查看") }
             }
         }
@@ -325,10 +315,7 @@ private fun OtherSettingsSection(
             colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         ) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("关于与更新", fontWeight = FontWeight.SemiBold)
-                    Text("版本信息、开源地址和新版下载", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                Text("关于与更新", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                 TextButton(onClick = onAbout) { Text("查看") }
             }
         }
@@ -587,14 +574,7 @@ internal fun DownloadSettingsSection(
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("仅使用 Wi-Fi 下载", fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "关闭后允许使用移动网络开始新的下载任务",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Text("仅使用 Wi-Fi 下载", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                 Switch(checked = wifiOnly, onCheckedChange = onWifiOnlyChange)
             }
         }
@@ -611,7 +591,7 @@ internal fun DownloadSettingsSection(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("后台更新提醒", fontWeight = FontWeight.SemiBold)
                     Text(
-                        "每 6 小时检查一次在线书架，仅提醒新增章节",
+                        "在线书架有新章节时提醒",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

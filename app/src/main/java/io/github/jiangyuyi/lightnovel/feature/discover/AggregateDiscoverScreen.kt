@@ -34,7 +34,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.jiangyuyi.lightnovel.core.source.DiscoverFeed
 import io.github.jiangyuyi.lightnovel.core.source.NovelKey
 import io.github.jiangyuyi.lightnovel.core.source.SourceErrorKind
 import io.github.jiangyuyi.lightnovel.core.ui.EmptyPane
@@ -111,13 +110,6 @@ fun AggregateDiscoverScreen(
                                     }
                                 }
                             }
-                        }
-                        if (results.isNotEmpty()) {
-                            Text(
-                                "${results.size} 本",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
                         }
                     }
                 }
@@ -205,14 +197,8 @@ fun AggregateDiscoverScreen(
         }
         activeSource?.takeIf { it.loaded && !it.hasMore && !it.loading && it.items.isNotEmpty() }?.let { source ->
             item(key = "end-${source.descriptor.id}") {
-                val fixedSnapshot = state.selectedFeed in setOf(
-                    DiscoverFeed.DAILY_RANK,
-                    DiscoverFeed.WEEKLY_RANK,
-                    DiscoverFeed.NEWEST,
-                )
                 Text(
-                    if (fixedSnapshot) "官网固定榜单已全部加载，共 ${source.items.size} 本"
-                    else "已加载完官网内容，共 ${source.items.size} 本",
+                    "已到底",
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

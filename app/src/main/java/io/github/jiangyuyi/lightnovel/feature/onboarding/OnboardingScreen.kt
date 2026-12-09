@@ -11,12 +11,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -131,10 +128,7 @@ private fun DownloadStep(
     onChoose: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        StepHeading(
-            title = "选择下载目录",
-            subtitle = "离线章节和导出的 EPUB 会保存到这里，之后也可以在设置中更改。",
-        )
+        StepHeading("选择下载目录")
         Text(
             directoryLabel,
             style = MaterialTheme.typography.bodyLarge,
@@ -142,7 +136,7 @@ private fun DownloadStep(
         )
         Button(onClick = onChoose) { Text("选择文件夹") }
         Text(
-            "不选择时会使用应用专用目录；更换目录不会删除已有下载内容。",
+            "默认保存到应用专用目录。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -155,10 +149,7 @@ private fun AppearanceStep(
     onChange: (AppPreferences) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        StepHeading(
-            title = "先调整外观",
-            subtitle = "这些选项之后都可以在设置中修改。",
-        )
+        StepHeading("先调整外观")
         ChoiceSection(
             title = "主题",
             values = AppThemeMode.entries,
@@ -189,10 +180,7 @@ private fun ReaderStep(
     onChange: (ReaderPreferences) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        StepHeading(
-            title = "设置阅读器",
-            subtitle = "选择你更习惯的字体、翻页方式和背景。",
-        )
+        StepHeading("设置阅读器")
         ChoiceSection(
             title = "字体",
             values = ReaderFont.entries,
@@ -218,28 +206,11 @@ private fun ReaderStep(
 }
 
 @Composable
-private fun ReadyStep() {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        StepHeading(
-            title = "准备好了",
-            subtitle = "轻小说聚合器把两个在线来源放在一个阅读体验里。",
-        )
-        ReadyItem("发现", "在两个来源中分别浏览榜单和新书。")
-        ReadyItem("账号", "在“我的”中分别登录轻之国度和轻书架。")
-        Text(
-            "首次加载在线内容需要网络；已保存的在线章节可以离线使用。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
+private fun ReadyStep() = StepHeading("准备好了")
 
 @Composable
-private fun StepHeading(title: String, subtitle: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-        Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+private fun StepHeading(title: String) {
+    Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
 }
 
 @Composable
@@ -270,25 +241,6 @@ private fun <T> ChoiceSection(
                     },
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun ReadyItem(title: String, description: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(
-            imageVector = Icons.Filled.CheckCircle,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-        )
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, fontWeight = FontWeight.SemiBold)
-            Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

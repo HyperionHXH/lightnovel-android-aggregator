@@ -97,12 +97,11 @@ fun ProfileScreen(
                     if (profile != null) {
                         ProfileEntry(
                             "消息中心",
-                            "回复、@、点赞、粉丝、系统与私信",
                             onMessages,
                             badge = state.messageSummary.unreadCount.takeIf { it > 0 },
                         )
-                        ProfileEntry("关注与粉丝", "查看用户关系", onFollowing)
-                        ProfileEntry("发布管理", "作品状态与审核进度", onPublishing)
+                        ProfileEntry("关注与粉丝", onFollowing)
+                        ProfileEntry("发布管理", onPublishing)
                     }
                 }
                 SourceAccountCard(
@@ -120,12 +119,12 @@ fun ProfileScreen(
                 }
 
                 Text("聚合功能", style = MaterialTheme.typography.titleMedium)
-                ProfileEntry("阅读记录", "两站历史和在线阅读进度", onHistory)
-                ProfileEntry("下载与导出", "查看离线书籍、重试下载和导出 EPUB", onDownloads)
-                ProfileEntry("数据与统计", "阅读、离线下载、缓存和存储占用", onDataAndStorage)
+                ProfileEntry("阅读记录", onHistory)
+                ProfileEntry("下载与导出", onDownloads)
+                ProfileEntry("数据与统计", onDataAndStorage)
 
                 Text("应用设置", style = MaterialTheme.typography.titleMedium)
-                ProfileEntry("设置", "阅读、外观、下载与通知", onSettings)
+                ProfileEntry("设置", onSettings)
 
                 Spacer(Modifier.height(18.dp))
             }
@@ -191,16 +190,13 @@ private fun SourceAccountCard(
 }
 
 @Composable
-private fun ProfileEntry(title: String, subtitle: String, onClick: () -> Unit, badge: Int? = null) {
+private fun ProfileEntry(title: String, onClick: () -> Unit, badge: Int? = null) {
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.SemiBold)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            Text(title, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
             badge?.let {
                 Text(if (it > 99) "99+" else it.toString(), modifier = Modifier.padding(horizontal = 10.dp), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
             }

@@ -15,7 +15,7 @@ from verify_artifacts import sha, verify_ipa
 BUNDLE = 'io.github.hyperionhxh.mixn.acceptance'
 RESULT = 'mixn-usb-result.json'
 CHECKS = [f'{source}:{step}' for source in ('light_novel_kingdom', 'light_novel_shelf')
-          for step in ('open', 'resume', 'next')]
+          for step in ('open', 'resume', 'next', 'download-retry')]
 
 
 def pmd(*args, udid=None, **options):
@@ -108,7 +108,7 @@ def run(args):
         if data.get('passed') is not True or data.get('results') != CHECKS or data.get('error'):
             raise ValueError(f'Device checks failed: {data.get("error") or data.get("results")}')
         receipt.update(passed=True, results=CHECKS, screenshotSha256=sha(screenshot))
-        print(f'{len(CHECKS)} USB reader checks passed: {args.output}')
+        print(f'{len(CHECKS)} USB reader/download checks passed: {args.output}')
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         receipt['error'] = str(error).replace(udid, '[USB iPhone]')
         raise ValueError(receipt['error']) from None

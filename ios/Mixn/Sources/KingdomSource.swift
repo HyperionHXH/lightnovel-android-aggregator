@@ -605,7 +605,7 @@ import Foundation
         catch let error as SourceFailure {
             guard generation == authGeneration, metadata == metadataGeneration else { throw CancellationError() }
             switch error {
-            case .network, .timeout, .rateLimited:
+            case .network, .timeout, .rateLimited, .temporaryServer:
                 if let saved { return saved.object }
             default: break
             }
@@ -779,15 +779,14 @@ import Foundation
         // The caller chooses fallback only for transport failure; business/auth failures are never cached success.
         guard (200..<300).contains(result.status) else {
             if result.status == 401 || result.status == 403 { throw SourceFailure.authentication("轻之国度登录已失效，请重新登录") }
-            if result.status == 429 { throw SourceFailure.rateLimited }
-            throw SourceFailure.network("服务器返回 \(result.status)")
+            throw result.failure("服务器返回 \(result.status)")
         }
         guard let value = try? JSONDecoder().decode(JSONValue.self, from: result.data), case .object(let root) = value else {
             throw SourceFailure.parsing("来源响应不是 JSON 对象")
         }
         if let code = root["code"], code != .null {
             guard let number = code.int else { throw SourceFailure.parsing("响应业务状态码无效") }
-            if number != 0 { throw businessFailure(root, fallback: "请求失败（\(number)）", code: number) }
+            if number != 0 { throw businessFailure(root, fallback: "请求失败（\(number)）", code: number, retryAfter: result.retryAfter) }
         }
         if root.bool("success", "ok") == false { throw businessFailure(root, fallback: "请求未成功") }
         let payload: JSONObject
@@ -798,18 +797,19 @@ import Foundation
             ["code", "message", "msg", "t"].forEach { unwrapped.removeValue(forKey: $0) }
             payload = unwrapped
         }
-        if payload.bool("success", "ok") == false { throw businessFailure(payload, fallback: "请求未成功") }
+        if payload.bool("success", "ok") == false { throw businessFailure(payload, fallback: "请求未成功", code: payload["code"]?.int, retryAfter: result.retryAfter) }
         if let code = payload["code"], let number = code.int, number != 0 {
-            throw businessFailure(payload, fallback: "请求失败（\(number)）", code: number)
+            throw businessFailure(payload, fallback: "请求失败（\(number)）", code: number, retryAfter: result.retryAfter)
         }
         return payload
     }
 
-    private static func businessFailure(_ object: JSONObject, fallback: String, code: Int? = nil) -> SourceFailure {
+    private static func businessFailure(_ object: JSONObject, fallback: String, code: Int? = nil, retryAfter: TimeInterval? = nil) -> SourceFailure {
+        if code == 429 { return .rateLimited(retryAfter: retryAfter) }
         let message = object.string("message", "msg", "error")
         let actual = message.isEmpty ? fallback : message
         let lower = actual.lowercased()
-        if code == 401 || code == 403 || lower.contains("security_key") || lower.contains("unauthorized") || lower.contains("not logged") || actual.contains("未登录") || actual.contains("请先登录") || actual.contains("登录失效") || actual.contains("登录已失效") {
+        if code == 20 || code == 401 || code == 403 || lower.contains("security_key") || lower.contains("unauthorized") || lower.contains("not logged") || actual.contains("未登录") || actual.contains("请先登录") || actual.contains("登录失效") || actual.contains("登录已失效") {
             return .authentication(actual)
         }
         return .server(actual)

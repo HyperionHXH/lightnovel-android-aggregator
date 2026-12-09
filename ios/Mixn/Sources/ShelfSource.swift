@@ -141,17 +141,16 @@ import Foundation
                 let response = try await sendAuth(request)
                 try Task.checkCancellation()
                 guard generation == accountGeneration else { throw CancellationError() }
-                if response.status >= 500, index + 1 < origins.count { continue }
+                if (500...599).contains(response.status), response.retryAfter == nil, index + 1 < origins.count { continue }
                 let object = (try? JSONDecoder().decode(JSONValue.self, from: response.data))?.object ?? [:]
                 let rawMessage = object.string("Msg", "msg", "message", "Error", "error")
                 let message = rawMessage.isEmpty ? "轻书架服务器返回 \(response.status)" : rawMessage
-                if response.status == 429 { throw SourceFailure.rateLimited }
+                if response.status == 429 { throw response.failure(message) }
                 if response.status == 401 || (!login && response.status == 404) || (login && (400..<500).contains(response.status)) {
                     throw SourceFailure.authentication(message)
                 }
                 guard (200..<300).contains(response.status) else {
-                    if response.status >= 500 { throw SourceFailure.server(message) }
-                    throw SourceFailure.network(message)
+                    throw response.failure(message)
                 }
                 guard !object.isEmpty else { throw SourceFailure.parsing("轻书架返回了无法识别的数据") }
                 try ShelfResponseDecoder.throwFailure(object, authenticationContext: login)

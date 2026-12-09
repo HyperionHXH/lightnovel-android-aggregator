@@ -102,17 +102,6 @@ fun DataStatsScreen(
             )
         }
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-            ) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("本地数据概览", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("只统计 Mixn 已保存的数据，不会上传阅读记录。", color = MaterialTheme.colorScheme.onPrimaryContainer)
-                }
-            }
-        }
-        item {
             StatsCard(
                 title = "阅读与离线",
                 icon = Icons.Filled.MenuBook,

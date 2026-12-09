@@ -2,7 +2,33 @@ import Foundation
 import Security
 import CryptoKit
 
-struct HTTPResult { var status: Int; var data: Data; var headers: [AnyHashable: Any] }
+struct HTTPResult {
+    var status: Int
+    var data: Data
+    var headers: [AnyHashable: Any]
+
+    var retryAfter: TimeInterval? {
+        let header = headers.first { ($0.key as? String)?.caseInsensitiveCompare("Retry-After") == .orderedSame }
+        guard let raw = (header?.value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
+        if raw.utf8.allSatisfy({ (48...57).contains($0) }), let seconds = UInt64(raw) {
+            return TimeInterval(seconds)
+        }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+        return formatter.date(from: raw).map { max(0, $0.timeIntervalSinceNow) }
+    }
+
+    func failure(_ message: String) -> SourceFailure {
+        switch status {
+        case 408: return .timeout
+        case 429: return .rateLimited(retryAfter: retryAfter)
+        case 500...599: return .temporaryServer(message, retryAfter: retryAfter)
+        default: return .server(message)
+        }
+    }
+}
 final class HTTPClient {
     let session: URLSession
     init(session: URLSession? = nil) {
@@ -41,7 +67,7 @@ final class HTTPClient {
     }
     func bytes(_ url: URL) async throws -> Data {
         let result = try await send(URLRequest(url: url))
-        guard (200..<300).contains(result.status) else { throw SourceFailure.server("资源服务器返回 \(result.status)") }
+        guard (200..<300).contains(result.status) else { throw result.failure("资源服务器返回 \(result.status)") }
         return result.data
     }
 }

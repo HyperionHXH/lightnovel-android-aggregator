@@ -319,6 +319,19 @@ final class ShelfSourceTests: XCTestCase {
         XCTAssertEqual(fixture.socket.sent.filter { $0.contains("Rejected") }.count, 1)
     }
 
+    @MainActor func testRateLimitedNegotiationDoesNotSwitchOrigins() async throws {
+        let fixture = ShelfTransportFixture(fallback: true)
+        defer { fixture.close() }
+        fixture.primaryStatus = 429
+        do { _ = try await fixture.hub.invoke("GetNovelContent", params: .null, token: nil); XCTFail("Expected rate limit") }
+        catch { XCTAssertEqual(error as? SourceFailure, .rateLimited(retryAfter: nil)) }
+        XCTAssertEqual(fixture.requests.map { $0.url?.host ?? "" }, ["primary.test"])
+        XCTAssertTrue(fixture.socketRequests.isEmpty)
+        XCTAssertThrowsError(try ShelfResponseDecoder.unwrap(.object(["Success": .bool(false), "Status": .number(429)]))) {
+            XCTAssertEqual($0 as? SourceFailure, .rateLimited(retryAfter: nil))
+        }
+    }
+
     @MainActor func testLoginRefreshAndLogoutIsolateShelfKeychainAndHashPassword() async throws {
         let fixture = ShelfTransportFixture()
         defer { fixture.close() }

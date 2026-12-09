@@ -315,7 +315,6 @@ private fun UpdateCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Text(if (hasUpdate) "可更新" else "已是最新", color = if (hasUpdate) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
                 }
                 if (item.notes.isNotBlank()) {
                     Text(
@@ -362,7 +361,7 @@ private fun UpdateCard(
                     downloadStatus == UpdateDownloadStatus.COMPLETED -> {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Text("更新包已准备好 · " + formatBytes(downloadedBytes), modifier = Modifier.padding(start = 8.dp).weight(1f), style = MaterialTheme.typography.bodySmall)
+                            Text(formatBytes(downloadedBytes), modifier = Modifier.padding(start = 8.dp).weight(1f), style = MaterialTheme.typography.bodySmall)
                             TextButton(onClick = onDeletePackage) {
                                 Icon(Icons.Filled.DeleteOutline, contentDescription = "删除安装包")
                                 Text("删除")

@@ -41,6 +41,7 @@ import SwiftUI
             for id in SourceID.allCases {
                 status = "验收：\(id.title)"
                 try await checkReader(id)
+                try await checkDownload(id)
             }
         } catch {
             failure = error.localizedDescription
@@ -90,6 +91,26 @@ import SwiftUI
         try await wait("跨卷下一章") { settled(in: third) }
         guard reader.content?.chapter.volumeKey.remoteID == "v2" else { throw Failure("下一章分卷不符") }
         results.append("\(id.rawValue):next")
+    }
+
+    private func checkDownload(_ id: SourceID) async throws {
+        guard let book = novel, let source = app.source(id) as? UITestSource else {
+            throw Failure("缺少下载验收来源")
+        }
+        let volumes = try await source.volumes(key: book.key, page: 1)
+        guard let volume = volumes.items.first else { throw Failure("缺少验收分卷") }
+        let first = ResourceKey(id, "1"), second = ResourceKey(id, "2")
+        try app.library.setWifiOnly(false)
+        source.rateLimitedChapter = second
+        try await app.library.enqueue(novel: book, volumes: [volume], source: source, fonts: app.fonts)
+        guard source.downloadThrottleCount == 1,
+              let firstChapter = try app.library.savedChapter(novel: book.key, chapter: first),
+              let secondChapter = try app.library.savedChapter(novel: book.key, chapter: second),
+              !firstChapter.bodyText.isEmpty, !secondChapter.bodyText.isEmpty,
+              id != .shelf || secondChapter.fontURL?.isFileURL == true else {
+            throw Failure("限流后未完整保存离线章节")
+        }
+        results.append("\(id.rawValue):download-retry")
     }
 
     private func settled(in key: ResourceKey) -> Bool {

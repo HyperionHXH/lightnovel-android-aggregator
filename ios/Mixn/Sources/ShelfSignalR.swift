@@ -35,13 +35,21 @@ private final class ShelfURLSocket: ShelfSocket {
     private let task: URLSessionWebSocketTask
     init(_ task: URLSessionWebSocketTask) { self.task = task }
     func resume() { task.resume() }
+    private func connectionError(_ error: Error) -> Error {
+        if let response = task.response as? HTTPURLResponse, response.statusCode >= 400 {
+            let result = HTTPResult(status: response.statusCode, data: Data(), headers: response.allHeaderFields)
+            if result.status == 401 { return SourceFailure.authentication("轻书架登录已失效") }
+            return result.failure("轻书架连接失败（\(result.status)）")
+        }
+        return error
+    }
     func send(_ text: String) async throws {
         let result = ShelfSocketSend()
         try await withTaskCancellationHandler(operation: {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 guard result.install(continuation) else { return }
-                task.send(.string(text)) { error in
-                    if let error = error { result.finish(.failure(error)) }
+                task.send(.string(text)) { [self] error in
+                    if let error = error { result.finish(.failure(connectionError(error))) }
                     else { result.finish(.success(())) }
                 }
             }
@@ -49,11 +57,13 @@ private final class ShelfURLSocket: ShelfSocket {
         }, onCancel: { result.finish(.failure(CancellationError())) })
     }
     func receive() async throws -> Data {
-        switch try await task.receive() {
-        case .string(let text): return Data(text.utf8)
-        case .data(let data): return data
-        @unknown default: throw SourceFailure.parsing("轻书架返回了未知的 WebSocket 消息")
-        }
+        do {
+            switch try await task.receive() {
+            case .string(let text): return Data(text.utf8)
+            case .data(let data): return data
+            @unknown default: throw SourceFailure.parsing("轻书架返回了未知的 WebSocket 消息")
+            }
+        } catch { throw connectionError(error) }
     }
     func cancel() { task.cancel(with: .goingAway, reason: nil) }
     deinit { task.cancel(with: .goingAway, reason: nil) }
@@ -173,7 +183,10 @@ struct ShelfSignalRFrames {
 
     private static func canFallback(_ error: Error) -> Bool {
         if let failure = error as? SourceFailure {
-            switch failure { case .network, .timeout: return true; default: return false }
+            switch failure {
+            case .network, .timeout, .temporaryServer(_, retryAfter: nil): return true
+            default: return false
+            }
         }
         if let error = error as? URLError { return error.code != .cancelled }
         return false
@@ -228,8 +241,7 @@ struct ShelfSignalRFrames {
                 try Task.checkCancellation()
                 guard generation == self.epoch else { return }
                 if response.status == 401 || response.status == 403 { throw SourceFailure.authentication("轻书架登录已失效") }
-                if response.status == 429 { throw SourceFailure.rateLimited }
-                guard (200..<300).contains(response.status) else { throw SourceFailure.network("轻书架协商连接失败（\(response.status)）") }
+                guard (200..<300).contains(response.status) else { throw response.failure("轻书架协商连接失败（\(response.status)）") }
                 guard let root = try? JSONDecoder().decode(JSONValue.self, from: response.data), case .object(let negotiation) = root else { throw SourceFailure.parsing("轻书架协商响应无效") }
                 let error = negotiation.string("error", "Error")
                 if !error.isEmpty { throw Self.serverError(error) }
@@ -427,7 +439,10 @@ enum ShelfResponseDecoder {
         guard object.bool("Success", "success") == false else { return }
         let message = object.string("Msg", "msg", "Message", "message", "Error", "error")
         let text = message.isEmpty ? "轻书架请求失败" : message
-        if authenticationContext || [401, -100, 1001].contains(object.int("Status", "status")) { throw SourceFailure.authentication(text) }
+        let status = object.int("Status", "status")
+        if status == 429 { throw SourceFailure.rateLimited(retryAfter: nil) }
+        if authenticationContext || [401, -100, 1001].contains(status) { throw SourceFailure.authentication(text) }
+        if (500...599).contains(status) { throw SourceFailure.temporaryServer(text, retryAfter: nil) }
         throw SourceFailure.server(text)
     }
 

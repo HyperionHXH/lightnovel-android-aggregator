@@ -151,7 +151,7 @@ struct AccountView: View {
                     Button("退出该来源", role: .destructive) { confirmLogout = true }.disabled(busy).accessibilityIdentifier("account.logout")
                 }
             } else {
-                Section(header: Text("仅登录此来源"), footer: Text("两站账号独立。密码仅用于本次请求；会话保存在系统钥匙串。")) {
+                Section {
                     TextField(sourceID == .shelf ? "邮箱" : "用户名 / 邮箱", text: $identifier)
                         .textContentType(sourceID == .shelf ? .emailAddress : .username).keyboardType(sourceID == .shelf ? .emailAddress : .default)
                         .textInputAutocapitalization(.never).disableAutocorrection(true).accessibilityIdentifier("account.identifier")
@@ -329,14 +329,14 @@ private struct SettingsContent: View {
                 HStack { Image(systemName: "book.fill").font(.system(size: 24 * preferences.appearance.iconScale)); Text("字号与图标预览").font(.system(size: 17 * preferences.appearance.uiScale)) }
                 Button("恢复外观默认设置", role: .destructive) { reset = "appearance" }
             }
-            Section(header: Text("下载与导出"), footer: Text("离线原始数据保存在应用专用目录。选择的文件夹用于保存导出书籍，不会因清理缓存或重设目录自动删除。")) {
+            Section(header: Text("下载与导出")) {
                 Toggle("仅使用 Wi-Fi 下载", isOn: Binding(get: { library.wifiOnly }, set: { value in do { try library.setWifiOnly(value) } catch { self.error = error.localizedDescription } }))
-                VStack(alignment: .leading, spacing: 4) { Text("下载 / 导出目录"); Text(directoryLabel).font(.caption).foregroundColor(.secondary) }
+                VStack(alignment: .leading, spacing: 4) { Text("导出目录"); Text(directoryLabel).font(.caption).foregroundColor(.secondary) }
                 Button("选择文件夹") { choosingDirectory = true }.accessibilityIdentifier("settings.directory.choose")
                 if preferences.exportDirectoryBookmark != nil { Button("恢复应用专用目录") { preferences.exportDirectoryBookmark = nil }.accessibilityIdentifier("settings.directory.reset") }
                 Button("恢复下载默认设置", role: .destructive) { reset = "downloads" }
             }
-            Section(header: Text("更新提醒"), footer: Text("通过 iOS 后台 App 刷新检查来源书架，最早间隔为 6 小时。实际时机与频率由系统决定；关闭后台刷新、低电量或长期未打开应用时可能不运行。")) {
+            Section(header: Text("更新提醒"), footer: Text("检查时间由 iOS 决定。")) {
                 Toggle("后台更新通知", isOn: Binding(get: { preferences.updateNotifications }, set: setNotifications)).disabled(enablingNotifications).accessibilityIdentifier("settings.notifications")
                 if enablingNotifications { ProgressView("请求通知权限…") }
                 Button("打开系统通知与后台刷新设置") { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } }
@@ -436,23 +436,17 @@ struct OnboardingView: View {
         switch step {
         case 0:
             Text("欢迎使用 Mixn").font(.largeTitle.bold())
-            Text("聚合轻之国度与轻书架。来源账号独立，登录、书架与进度只发送给对应来源。")
-            Label("发现、搜索、在线阅读与离线导出", systemImage: "books.vertical")
-            Label("密码登录使用系统钥匙串保存会话", systemImage: "lock.shield")
+            Text("轻之国度 · 轻书架")
         case 1:
             Text("连接来源账号").font(.title.bold())
-            Text("可分别登录，也可稍后在“我的”中登录。已有登录状态会保留。")
+            Text("也可稍后在“我的”中登录。")
             ForEach(SourceID.allCases) { id in accountRow(id) }
         case 2:
-            Text("离线与导出目录").font(.title.bold())
-            Text("离线内容保存在应用专用存储。可授权一个文件夹保存 EPUB / TXT 导出；换目录不会删除旧文件。")
+            Text("导出目录").font(.title.bold())
             Text(app.preferences.exportDirectoryBookmark == nil ? "当前：应用专用目录" : "当前：已保留选择的文件夹")
             Button("选择导出文件夹") { folderPicker = true }.buttonStyle(.bordered).accessibilityIdentifier("onboarding.directory")
-            Text("可继续使用当前目录。缓存清理不会删除已下载的书籍、必需字体或阅读进度。").font(.caption).foregroundColor(.secondary)
         default:
             Text("准备开始阅读").font(.title.bold())
-            Text("在设置中调整字体、翻页方式、阅读背景和通知。iOS 后台更新由系统调度，无法保证固定时间运行。")
-            Text("现有账号、阅读偏好与下载目录均会保留。")
         }
     }
     private func accountRow(_ id: SourceID) -> some View {
@@ -501,10 +495,10 @@ private struct FontSelectionContent: View {
                     }.swipeActions { Button("删除", role: .destructive) { fontToDelete = font } }
                 }
             }
-            Section(header: Text("下载字体"), footer: Text("使用固定版本源文件并核验 SHA-256。下载失败或校验不符时不会安装。手动安装的字体不会随临时缓存清理而删除。")) {
+            Section(header: Text("下载字体")) {
                 ForEach(FontStore.catalog) { definition in
                     HStack {
-                        VStack(alignment: .leading, spacing: 3) { Text(definition.name); if let hash = definition.sha256 { Text("SHA-256 " + String(hash.prefix(12)) + "…").font(.caption2).foregroundColor(.secondary) } }
+                        Text(definition.name)
                         Spacer()
                         if installing == definition.id { ProgressView() }
                         else if fonts.installed.contains(where: { $0.id == definition.id }) { Text("已安装").font(.caption).foregroundColor(.secondary) }
@@ -591,7 +585,7 @@ private struct DataStatsContent: View {
                 metric("已下载章节", "\(library.records.reduce(0) { $0 + $1.completed })")
                 metric("书架更新提示", "\(library.updated.count)")
             }
-            Section(header: Text("持久内容"), footer: Text("离线书籍、导出、手动安装字体、账号和阅读进度不属于临时缓存；请在下载管理中主动删除书籍。")) {
+            Section(header: Text("离线内容")) {
                 metric("离线书籍与导出", bytes(offline))
                 metric("离线必需 / 手动安装字体", bytes(durableFonts))
                 NavigationLink("管理离线下载", destination: ShelfView(downloadedOnly: true))
@@ -672,7 +666,7 @@ struct AboutView: View {
                 HStack { Image(systemName: "books.vertical.fill").font(.largeTitle).foregroundColor(.accentColor); VStack(alignment: .leading) { Text("Mixn").font(.title.bold()); Text("iOS \(version) (\(build))").foregroundColor(.secondary) } }
                 Text("轻小说聚合阅读器 · 原生 iOS").font(.subheadline)
             }
-            Section(header: Text("版本与更新"), footer: Text("iOS 使用 IPA 更新包。应用无法自行安装或绕过系统签名；未签名 IPA 需使用你信任的签名与安装流程。不会下载或安装 Android APK。")) {
+            Section(header: Text("版本与更新"), footer: Text("未签名 IPA 需签名后安装。")) {
                 Button("检查更新") { check() }.disabled(checking || downloading).accessibilityIdentifier("about.check")
                 if checking { ProgressView("读取 GitHub Release…") }
                 if let release = release {

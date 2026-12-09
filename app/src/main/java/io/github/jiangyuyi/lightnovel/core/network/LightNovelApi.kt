@@ -14,6 +14,7 @@ class ApiException(
     override val message: String,
     val httpCode: Int? = null,
     val businessCode: Int? = null,
+    val retryAfterMillis: Long? = null,
 ) : IOException(message)
 
 class LightNovelApi internal constructor(
@@ -23,7 +24,13 @@ class LightNovelApi internal constructor(
 ) {
     internal suspend fun getBytes(url: String): ByteArray {
         val response = transport.getBytes(url)
-        if (response.code !in 200..299) throw ApiException("图片服务器返回 ${response.code}", response.code)
+        if (response.code !in 200..299) {
+            throw ApiException(
+                "图片服务器返回 ${response.code}",
+                response.code,
+                retryAfterMillis = response.retryAfterMillis,
+            )
+        }
         return response.body
     }
 
@@ -69,14 +76,18 @@ class LightNovelApi internal constructor(
     private fun parseResponse(response: HttpResponse): JsonObject {
             val raw = response.body
             if (response.code !in 200..299) {
-                throw ApiException("服务器返回 ${response.code}", response.code)
+                throw ApiException(
+                    "服务器返回 ${response.code}",
+                    response.code,
+                    retryAfterMillis = response.retryAfterMillis,
+                )
             }
             val root = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
                 ?: throw ApiException("服务器返回了无法识别的数据")
             val code = root.int("code")
             if (code != 0) {
                 val message = root.string("message", "msg", "error").ifBlank { "请求失败（$code）" }
-                throw ApiException(message, response.code, code)
+                throw ApiException(message, response.code, code, response.retryAfterMillis)
             }
             return root.obj("data", "d") ?: buildJsonObject {
                 root.forEach { (key, value) -> if (key !in ENVELOPE_KEYS) put(key, value) }
@@ -104,4 +115,26 @@ internal fun jsonBody(vararg pairs: Pair<String, Any?>): JsonObject = buildJsonO
             else -> put(key, JsonPrimitive(value.toString()))
         }
     }
+}
+
+/**
+ * Parses Retry-After seconds or an HTTP-date into a delay. Cronet exposes
+ * headers on UrlResponseInfo; without this the server hint was silently dropped.
+ * The server value is honored as-is; only impossible overflow is clamped.
+ */
+internal fun parseRetryAfterMillis(
+    value: String?,
+    nowMillis: Long = System.currentTimeMillis(),
+): Long? {
+    val raw = value?.trim().orEmpty()
+    if (raw.isEmpty()) return null
+    raw.toLongOrNull()?.let { seconds ->
+        return seconds.coerceIn(0L, Long.MAX_VALUE / 1_000L) * 1_000L
+    }
+    val timestamp = runCatching {
+        java.time.ZonedDateTime.parse(raw, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
+            .toInstant()
+            .toEpochMilli()
+    }.getOrNull() ?: return null
+    return (timestamp - nowMillis).coerceAtLeast(0L)
 }

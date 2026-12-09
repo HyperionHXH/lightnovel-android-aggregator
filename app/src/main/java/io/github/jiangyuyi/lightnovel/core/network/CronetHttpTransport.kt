@@ -25,12 +25,14 @@ internal data class HttpResponse(
     val code: Int,
     val body: String,
     val protocol: String,
+    val retryAfterMillis: Long? = null,
 )
 
 internal data class HttpBytesResponse(
     val code: Int,
     val body: ByteArray,
     val protocol: String,
+    val retryAfterMillis: Long? = null,
 )
 
 internal interface HttpTransport {
@@ -77,12 +79,22 @@ internal class CronetHttpTransport(context: Context) : HttpTransport {
 
     override suspend fun postJson(url: String, body: String): HttpResponse {
         val response = request(url, "POST", body.toByteArray(Charsets.UTF_8), "application/json; charset=utf-8")
-        return HttpResponse(response.code, response.body.toString(Charsets.UTF_8), response.protocol)
+        return HttpResponse(
+            response.code,
+            response.body.toString(Charsets.UTF_8),
+            response.protocol,
+            response.retryAfterMillis,
+        )
     }
 
     override suspend fun postMultipart(url: String, body: ByteArray, contentType: String): HttpResponse {
         val response = request(url, "POST", body, contentType)
-        return HttpResponse(response.code, response.body.toString(Charsets.UTF_8), response.protocol)
+        return HttpResponse(
+            response.code,
+            response.body.toString(Charsets.UTF_8),
+            response.protocol,
+            response.retryAfterMillis,
+        )
     }
 
     override suspend fun getBytes(url: String): HttpBytesResponse = request(url, "GET", null, null)
@@ -173,6 +185,7 @@ internal class CronetHttpTransport(context: Context) : HttpTransport {
                                 code = info.httpStatusCode,
                                 body = responseBytes.toByteArray(),
                                 protocol = info.negotiatedProtocol,
+                                retryAfterMillis = info.retryAfterMillis(),
                             ),
                         )
                     }
@@ -212,6 +225,15 @@ internal class CronetHttpTransport(context: Context) : HttpTransport {
             continuation.invokeOnCancellation { request.cancel() }
             request.start()
         }
+
+    private fun UrlResponseInfo.retryAfterMillis(): Long? =
+        parseRetryAfterMillis(
+            allHeaders.entries
+                .firstOrNull { it.key.equals("Retry-After", ignoreCase = true) }
+                ?.value
+                ?.firstOrNull(),
+            System.currentTimeMillis(),
+        )
 
     private fun IOException.isRetryableConnectionFailure(): Boolean {
         if (this is RouteTimeoutException) return true

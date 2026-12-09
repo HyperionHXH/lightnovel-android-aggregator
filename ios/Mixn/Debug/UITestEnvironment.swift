@@ -27,6 +27,10 @@ import Foundation
     private var signed = false
     private var userComments: [Comment] = []
     private let mandatoryFont: URL?
+    #if MIXN_USB_ACCEPTANCE
+    var rateLimitedChapter: ResourceKey?
+    private(set) var downloadThrottleCount = 0
+    #endif
     init(_ id: SourceID, mandatoryFont: URL? = nil) { sourceID = id; self.mandatoryFont = mandatoryFont }
     private func book(_ index: Int) -> Novel {
         Novel(key: ResourceKey(sourceID, String(index)), title: index == 1 ? "跨端阅读验收" : "长标题与段落排版检验 第\(index)卷",
@@ -69,6 +73,13 @@ import Foundation
         } : [], page: page, total: 2)
     }
     func chapter(novel: ResourceKey, chapter: ResourceKey) async throws -> ChapterContent {
+        #if MIXN_USB_ACCEPTANCE
+        if rateLimitedChapter == chapter {
+            rateLimitedChapter = nil
+            downloadThrottleCount += 1
+            throw SourceFailure.rateLimited(retryAfter: 1)
+        }
+        #endif
         let index = Int(chapter.remoteID) ?? 1
         let volume = ResourceKey(sourceID, index > 2 ? "v2" : "v1")
         let body = (1...50).map { "第\($0)段。清晨的风吹过书页，阅读器保留了安静的留白。这是跨平台阅读测试用的原创文字，用于观察长段落排版、连续翻页、进度恢复与滚动。" }.joined(separator: "\n\n")

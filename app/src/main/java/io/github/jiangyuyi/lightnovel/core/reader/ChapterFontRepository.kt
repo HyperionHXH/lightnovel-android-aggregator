@@ -3,6 +3,8 @@ package io.github.jiangyuyi.lightnovel.core.reader
 import android.content.Context
 import android.graphics.Typeface
 import androidx.compose.ui.text.font.FontFamily
+import io.github.jiangyuyi.lightnovel.core.network.ApiException
+import io.github.jiangyuyi.lightnovel.core.network.parseRetryAfterMillis
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -119,13 +121,20 @@ class ChapterFontRepository(
         }
         val downloaded = response.use {
             if (!it.isSuccessful) {
-                throw ChapterFontException("章节字体下载失败（${it.code}）")
+                throw ChapterFontException(
+                    "章节字体下载失败（${it.code}）",
+                    ApiException("章节字体下载失败", it.code, retryAfterMillis = parseRetryAfterMillis(it.header("Retry-After"))),
+                )
             }
             val body = it.body ?: throw ChapterFontException("章节字体响应为空")
             if (body.contentLength() > MAX_FONT_BYTES) {
                 throw ChapterFontException("章节字体文件过大")
             }
-            body.byteStream().use(::readLimited)
+            try {
+                body.byteStream().use(::readLimited)
+            } catch (error: IOException) {
+                throw ChapterFontException("章节字体下载中断", error)
+            }
         }
         val prepared = when (fontMagic(downloaded)) {
             WOFF2_MAGIC -> try {

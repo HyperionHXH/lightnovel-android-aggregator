@@ -168,6 +168,42 @@ final class StorageTests: XCTestCase {
         XCTAssertEqual(source.chapterRequestCount(for: locked.key), 0)
     }
 
+    @MainActor func testRateLimitedSourceDoesNotBlockAnotherSourceAndPauseKeepsCheckpoint() async throws {
+        let location = try root()
+        let limited = Novel(key: ResourceKey(.kingdom, "limited"), title: "限流书")
+        let available = Novel(key: ResourceKey(.shelf, "available"), title: "可用书")
+        let firstVolume = Volume(key: ResourceKey(.kingdom, "v"), novelKey: limited.key, title: "正文")
+        let otherVolume = Volume(key: ResourceKey(.shelf, "v"), novelKey: available.key, title: "正文")
+        let first = Chapter(key: ResourceKey(.kingdom, "1"), novelKey: limited.key, volumeKey: firstVolume.key, title: "已保存")
+        let second = Chapter(key: ResourceKey(.kingdom, "2"), novelKey: limited.key, volumeKey: firstVolume.key, title: "待重试")
+        let other = Chapter(key: ResourceKey(.shelf, "1"), novelKey: available.key, volumeKey: otherVolume.key, title: "另一来源")
+        let saved = chapterContent(first, novel: limited)
+        try seedLibrary(location, records: [offlineRecord(novel: limited, volume: firstVolume, chapters: [first, second], downloaded: [first.id])], checkpoints: [first.key: saved])
+        let library = LibraryStore(rootURL: location), fonts = FontStore(rootURL: location)
+        try library.setWifiOnly(false)
+        let restricted = DownloadLifecycleFixtureSource(contents: [second.id: chapterContent(second, novel: limited)], heldChapters: [second.id])
+        let working = DownloadLifecycleFixtureSource(contents: [other.id: chapterContent(other, novel: available)], sourceID: .shelf)
+        working.catalogChapters = [other]
+        let waiting = Task { try await library.retry(limited.key, source: restricted, fonts: fonts) }
+        defer { waiting.cancel() }
+        await restricted.waitForChapterRequest(second.key)
+        let backingOff = expectation(description: "Source is waiting for Retry-After")
+        let observation = library.$records.filter { rows in
+            rows.first(where: { $0.id == limited.id })?.chapterStatus(second) == "等待重试"
+        }.prefix(1).sink { _ in backingOff.fulfill() }
+        defer { observation.cancel() }
+        restricted.finishChapter(second.key, with: .failure(SourceFailure.rateLimited(retryAfter: 30)))
+        await fulfillment(of: [backingOff], timeout: 3)
+        try await library.enqueue(novel: available, volumes: [otherVolume], source: working, fonts: fonts)
+        XCTAssertEqual(restricted.chapterRequestCount(for: second.key), 1)
+        XCTAssertNotNil(try library.savedChapter(novel: available.key, chapter: other.key))
+        try library.cancel(limited.key)
+        do { try await waiting.value; XCTFail("Paused download must not proceed") }
+        catch is CancellationError { }
+        XCTAssertEqual(try library.savedChapter(novel: limited.key, chapter: first.key), saved)
+        XCTAssertNil(try library.savedChapter(novel: limited.key, chapter: second.key))
+    }
+
     @MainActor func testFailedChapterManifestPersistsAndDeleteDuringRequestAllowsFreshDownload() async throws {
         let location = try root(), key = ResourceKey(.kingdom, "delete-race")
         let novel = Novel(key: key, title: "删除竞态")
@@ -182,7 +218,7 @@ final class StorageTests: XCTestCase {
         await source.waitForChapterRequest(second.key)
         XCTAssertEqual(library.records.first?.chapterStatus(first), "已下载")
         XCTAssertEqual(library.records.first?.chapterStatus(second), "正在下载")
-        source.finishChapter(second.key, with: .failure(SourceFailure.network("fixture failure")))
+        source.finishChapter(second.key, with: .failure(SourceFailure.server("fixture failure")))
         do { try await failing.value; XCTFail("The failed chapter must fail the download") } catch { }
         let restored = LibraryStore(rootURL: location)
         XCTAssertEqual(restored.records.first?.chapterStatus(first), "已下载")
@@ -583,7 +619,7 @@ final class StorageTests: XCTestCase {
     }
 }
 @MainActor private final class DownloadLifecycleFixtureSource: NovelSource {
-    let sourceID: SourceID = .kingdom
+    let sourceID: SourceID
     let feeds: [Feed] = [.popular]
     var session = AccountSession()
     var supportsComments: Bool { false }
@@ -596,7 +632,8 @@ final class StorageTests: XCTestCase {
     private var continuations: [String: CheckedContinuation<ChapterContent, Error>] = [:]
     private(set) var consumerTaskWasCancelled: Bool?
 
-    init(contents: [String: ChapterContent], heldChapters: Set<String> = []) {
+    init(contents: [String: ChapterContent], heldChapters: Set<String> = [], sourceID: SourceID = .kingdom) {
+        self.sourceID = sourceID
         self.contents = contents
         self.heldChapters = heldChapters
     }

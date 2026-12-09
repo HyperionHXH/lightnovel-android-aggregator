@@ -5,6 +5,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import io.github.jiangyuyi.lightnovel.core.source.SourceErrorKind
+import io.github.jiangyuyi.lightnovel.core.network.parseRetryAfterMillis
 import io.github.jiangyuyi.lightnovel.core.source.SourceException
 import java.io.IOException
 import java.security.KeyStore
@@ -145,6 +146,7 @@ internal class AndroidShelfTokenStore(context: Context) : ShelfTokenStore {
 internal data class ShelfHttpResponse(
     val code: Int,
     val body: String,
+    val retryAfterMillis: Long? = null,
 )
 
 internal fun interface ShelfHttpTransport {
@@ -171,7 +173,13 @@ internal class OkHttpShelfHttpTransport(
                 override fun onResponse(call: Call, response: Response) {
                     response.use {
                         if (continuation.isActive) {
-                            continuation.resume(ShelfHttpResponse(it.code, it.body?.string().orEmpty()))
+                            continuation.resume(
+                                ShelfHttpResponse(
+                                    it.code,
+                                    it.body?.string().orEmpty(),
+                                    parseRetryAfterMillis(it.header("Retry-After")),
+                                ),
+                            )
                         }
                     }
                 }
@@ -247,7 +255,11 @@ internal class LightNovelShelfAuthApi(
             }
             val message = root?.optionalString("Msg", "msg", "message", "Error", "error")
                 ?: "轻书架服务器返回 ${response.code}"
-            throw SourceException(kind, message)
+            throw SourceException(
+                kind,
+                message,
+                retryAfterMillis = response.retryAfterMillis,
+            )
         }
         root ?: throw SourceException(SourceErrorKind.PARSING, "轻书架返回了无法识别的数据")
         root.throwIfFailed(authenticationContext)
@@ -327,10 +339,11 @@ internal fun JsonObject.throwIfFailed(authenticationContext: Boolean = false) {
     val success = value("Success", "success")?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull()
     if (success != false) return
     val status = value("Status", "status")?.jsonPrimitive?.intOrNull
-    val kind = if (authenticationContext || status == 401 || status == -100 || status == 1001) {
-        SourceErrorKind.AUTHENTICATION
-    } else {
-        SourceErrorKind.SERVER
+    val kind = when {
+        authenticationContext || status == 401 || status == -100 || status == 1001 ->
+            SourceErrorKind.AUTHENTICATION
+        status == 429 -> SourceErrorKind.RATE_LIMITED
+        else -> SourceErrorKind.SERVER
     }
     throw SourceException(
         kind,

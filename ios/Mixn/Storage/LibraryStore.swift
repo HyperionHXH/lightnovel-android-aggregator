@@ -23,7 +23,11 @@ struct OfflineRecord: Codable, Hashable, Identifiable {
     func chapterStatus(_ chapter: Chapter) -> String {
         if downloadedChapterIDs.contains(chapter.id) { return "已下载" }
         if chapter.locked { return "已锁定" }
-        if currentChapterID == chapter.id { return status == "failed" ? "下载失败" : active ? "正在下载" : "未下载" }
+        if currentChapterID == chapter.id {
+            if status == "queued" { return "等待下载" }
+            if status == "failed" { return "下载失败" }
+            if status == "downloading" { return error == nil ? "正在下载" : "等待重试" }
+        }
         return "未下载"
     }
     func volumeComplete(_ volume: Volume) -> Bool {
@@ -48,7 +52,10 @@ struct OfflineRecord: Codable, Hashable, Identifiable {
         return count > 0 ? "部分下载 · \(count)/\(items.count) 章" : "未下载"
     }
     var summary: String {
-        if active { return status == "queued" ? "等待下载" : "正在下载" }
+        if active {
+            if status == "queued" { return "等待下载" }
+            return error == nil ? "正在下载" : "等待重试"
+        }
         if status == "failed" { return downloadedCount > 0 ? "部分下载 · 下载失败" : "下载失败" }
         return bookComplete ? "下载完成" : downloadedCount > 0 ? "部分下载" : "未下载"
     }
@@ -94,8 +101,9 @@ struct OfflineRecord: Codable, Hashable, Identifiable {
     }
     private var pendingCatalog: [String: [CatalogObservation]] = [:]
     private var pendingNovels: [String: (UInt64, Novel)] = [:]
-    private var activeJob: UUID?
-    private var slotWaiters: [(id: UUID, continuation: CheckedContinuation<Void, Error>)] = []
+    private var activeJobs: [SourceID: UUID] = [:]
+    private var slotWaiters: [SourceID: [(id: UUID, continuation: CheckedContinuation<Void, Error>)]] = [:]
+    private var requestReadyAt: [SourceID: TimeInterval] = [:]
     private let network = NWPathMonitor()
     private var networkPath: NWPath?
     private var networkWaiters: [UUID: CheckedContinuation<Void, Error>] = [:]
@@ -373,8 +381,8 @@ struct OfflineRecord: Codable, Hashable, Identifiable {
         let task = Task { @MainActor [weak self] in
             guard let self = self else { throw CancellationError() }
             let slot = UUID()
-            try await self.acquireSlot(slot)
-            defer { self.releaseSlot(slot) }
+            try await self.acquireSlot(slot, source: key.source)
+            defer { self.releaseSlot(slot, source: key.source) }
             try self.current(key, generation)
             try await self.download(key, generation: generation, source: source, fonts: fonts)
         }
@@ -396,44 +404,53 @@ struct OfflineRecord: Codable, Hashable, Identifiable {
             throw error
         }
     }
-    private func acquireSlot(_ id: UUID) async throws {
+    private func acquireSlot(_ id: UUID, source: SourceID) async throws {
         try Task.checkCancellation()
-        if activeJob == nil { activeJob = id; return }
+        if activeJobs[source] == nil { activeJobs[source] = id; return }
         try await withTaskCancellationHandler(operation: {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 if Task.isCancelled { continuation.resume(throwing: CancellationError()) }
-                else { slotWaiters.append((id, continuation)) }
+                else { slotWaiters[source, default: []].append((id, continuation)) }
             }
         }, onCancel: {
             Task { @MainActor [weak self] in
-                guard let self = self, let index = self.slotWaiters.firstIndex(where: { $0.id == id }) else { return }
-                self.slotWaiters.remove(at: index).continuation.resume(throwing: CancellationError())
+                guard let self = self, let index = self.slotWaiters[source]?.firstIndex(where: { $0.id == id }) else { return }
+                self.slotWaiters[source]?.remove(at: index).continuation.resume(throwing: CancellationError())
             }
         })
     }
-    private func releaseSlot(_ id: UUID) {
-        guard activeJob == id else { return }
-        if slotWaiters.isEmpty { activeJob = nil }
-        else {
-            let next = slotWaiters.removeFirst(); activeJob = next.id; next.continuation.resume()
-        }
+    private func releaseSlot(_ id: UUID, source: SourceID) {
+        guard activeJobs[source] == id else { return }
+        if let next = slotWaiters[source]?.first {
+            slotWaiters[source]?.removeFirst()
+            activeJobs[source] = next.id
+            next.continuation.resume()
+        } else { activeJobs[source] = nil }
     }
     func resume(sources: [SourceID: any NovelSource], fonts: FontStore) async {
         let pending = state.records.compactMap { record -> (ResourceKey, UInt64)? in
             guard record.status == "queued" || record.status == "downloading" else { return nil }
             return (record.novel.key, generations[record.id, default: 0])
         }
-        for (key, capturedGeneration) in pending where jobs[key.id] == nil {
-            guard let source = sources[key.source] else {
-                storageError = "无法恢复下载：缺少来源 \(key.source.title)"
-                continue
+        let bySource = Dictionary(grouping: pending, by: { $0.0.source })
+        await withTaskGroup(of: Void.self) { group in
+            for (id, jobs) in bySource {
+                guard let source = sources[id] else {
+                    storageError = "无法恢复下载：缺少来源 \(id.title)"
+                    continue
+                }
+                group.addTask { @MainActor [self] in
+                    for (key, capturedGeneration) in jobs {
+                        if Task.isCancelled { return }
+                        guard generations[key.id, default: 0] == capturedGeneration,
+                              self.jobs[key.id] == nil,
+                              state.records.contains(where: { $0.id == key.id && $0.active }) else { continue }
+                        do { try await retry(key, source: source, fonts: fonts) }
+                        catch is CancellationError { if Task.isCancelled { return } }
+                        catch { storageError = error.localizedDescription }
+                    }
+                }
             }
-            guard generations[key.id, default: 0] == capturedGeneration,
-                  state.records.contains(where: { $0.id == key.id && ($0.status == "queued" || $0.status == "downloading") }),
-                  jobs[key.id] == nil else { continue }
-            do { try await retry(key, source: source, fonts: fonts) }
-            catch is CancellationError { if Task.isCancelled { return } }
-            catch { storageError = error.localizedDescription }
         }
     }
     /// Cancels a job but preserves completed checkpoints. It stays failed until explicit retry.
@@ -461,19 +478,64 @@ struct OfflineRecord: Codable, Hashable, Identifiable {
         guard let index = state.records.firstIndex(where: { $0.id == record.id }) else { throw CancellationError() }
         var next = state; next.records[index] = record; try commit(next)
     }
+    /// A download owns its source slot for the duration of the job. A retry
+    /// leaves the catalog, completed files and current asset in place.
+    private func request<T>(_ key: ResourceKey, generation: UInt64, operation: () async throws -> T) async throws -> T {
+        let backoff: [TimeInterval] = [2, 8]
+        var attempt = 0
+        while true {
+            while let ready = requestReadyAt[key.source] {
+                let remaining = ready - ProcessInfo.processInfo.systemUptime
+                if remaining <= 0 { break }
+                try await Task.sleep(nanoseconds: UInt64(min(remaining, 60) * 1_000_000_000))
+            }
+            try await waitForNetwork()
+            try current(key, generation)
+            if attempt > 0, var pending = state.records.first(where: { $0.id == key.id }) {
+                pending.error = nil
+                try update(pending)
+            }
+            requestReadyAt[key.source] = ProcessInfo.processInfo.systemUptime + 0.5
+            do {
+                let result = try await operation()
+                try current(key, generation)
+                return result
+            } catch let failure as SourceFailure {
+                try current(key, generation)
+                let wait: TimeInterval
+                let message: String
+                switch failure {
+                case .rateLimited(let retryAfter):
+                    wait = retryAfter ?? 30
+                    message = "来源限流，稍后自动重试"
+                case .temporaryServer(_, let retryAfter):
+                    wait = max(backoff[min(attempt, backoff.count - 1)], retryAfter ?? 0)
+                    message = "来源暂时不可用，稍后自动重试"
+                case .network, .timeout:
+                    guard attempt < backoff.count else { throw failure }
+                    wait = backoff[attempt]
+                    message = "网络中断，稍后自动重试"
+                default: throw failure
+                }
+                requestReadyAt[key.source] = max(requestReadyAt[key.source] ?? 0, ProcessInfo.processInfo.systemUptime + wait)
+                guard attempt < backoff.count else { throw failure }
+                if var pending = state.records.first(where: { $0.id == key.id }) {
+                    pending.error = message; try update(pending)
+                }
+                attempt += 1
+            }
+        }
+    }
     private func download(_ key: ResourceKey, generation: UInt64, source: any NovelSource, fonts: FontStore) async throws {
         guard var record = state.records.first(where: { $0.id == key.id }) else { throw CancellationError() }
         do {
             record.status = "downloading"; record.error = nil; try update(record)
-            try await waitForNetwork(); try current(key, generation)
             var sourceVolumeIDs = Set(record.volumes.map(\.id))
             if record.requestedVolumeIDs == nil && !record.volumesComplete {
                 var page = 1
                 var freshVolumes: [Volume] = []
                 repeat {
-                    try await waitForNetwork(); try current(key, generation)
-                    let result = try await source.volumes(key: key, page: page)
-                    try current(key, generation)
+                    let result = try await request(key, generation: generation) { try await source.volumes(key: key, page: page) }
                     guard result.items.allSatisfy({ $0.novelKey == key && $0.key.source == key.source }) else { throw StorageFailure.message("来源返回了其他书籍的分卷") }
                     for volume in result.items where !freshVolumes.contains(where: { $0.id == volume.id }) { freshVolumes.append(volume) }
                     try update(record)
@@ -495,9 +557,7 @@ struct OfflineRecord: Codable, Hashable, Identifiable {
                     var page = 1
                     var fresh: [Chapter] = []
                     repeat {
-                        try await waitForNetwork(); try current(key, generation)
-                        let result = try await source.chapters(novel: key, volume: volume.key, page: page)
-                        try current(key, generation)
+                        let result = try await request(key, generation: generation) { try await source.chapters(novel: key, volume: volume.key, page: page) }
                         guard result.items.allSatisfy({ $0.novelKey == key && $0.volumeKey == volume.key && $0.key.source == key.source }) else { throw StorageFailure.message("来源返回了其他书籍的章节") }
                         let seen = Set(fresh.map(\.id))
                         fresh.append(contentsOf: result.items.filter { !seen.contains($0.id) })
@@ -528,7 +588,6 @@ struct OfflineRecord: Codable, Hashable, Identifiable {
                 record.novel.coverURL = local; try update(record)
             }
             for chapter in record.chapters where !chapter.locked && (record.requestedVolumeIDs?.contains(chapter.volumeKey.id) ?? true) {
-                try await waitForNetwork(); try current(key, generation)
                 try current(key, generation)
                 let existing: ChapterContent?
                 do { existing = try savedChapter(novel: key, chapter: chapter.key) }
@@ -547,9 +606,8 @@ struct OfflineRecord: Codable, Hashable, Identifiable {
                         try update(record); continue
                     }
                 }
-                try await waitForNetwork(); try current(key, generation)
-                record.currentChapterID = chapter.id; try update(record)
-                var content = try await source.chapter(novel: key, chapter: chapter.key)
+                record.currentChapterID = chapter.id; record.error = nil; try update(record)
+                var content = try await request(key, generation: generation) { try await source.chapter(novel: key, chapter: chapter.key) }
                 try current(key, generation)
                 guard content.chapter.key == chapter.key, content.chapter.novelKey == key else { throw StorageFailure.message("章节下载结果不匹配") }
                 guard !content.chapter.locked else { throw StorageFailure.message("章节仍被锁定，未保存为离线下载") }
@@ -559,9 +617,7 @@ struct OfflineRecord: Codable, Hashable, Identifiable {
                 if let font = content.fontURL {
                     let owner = "download:\(key.id):\(generation):\(chapter.id)"
                     do {
-                        try await waitForNetwork(); try current(key, generation)
-                        let pinned = try await fonts.retainOffline(font, owner: owner)
-                        try current(key, generation)
+                        let pinned = try await request(key, generation: generation) { try await fonts.retainOffline(font, owner: owner) }
                         let data = try await fonts.fontData(pinned)
                         try current(key, generation)
                         let ext = try await io.perform { try FontPayload.format(data).fileExtension }
@@ -623,8 +679,7 @@ struct OfflineRecord: Codable, Hashable, Identifiable {
         if url.scheme?.lowercased() == "data" { data = try await io.perform { try Self.imageDataURL(url) } }
         else if url.isFileURL { data = try await io.perform { try Data(contentsOf: url) } }
         else {
-            try await waitForNetwork(); try current(key, generation)
-            data = try await http.bytes(url)
+            data = try await request(key, generation: generation) { try await http.bytes(url) }
         }
         try current(key, generation)
         let type = try await io.perform { try BookAsset.imageType(data) }

@@ -14,6 +14,11 @@ internal fun Throwable.toSourceUiMessage(default: String): String {
                 else -> "请先登录轻之国度账号"
             }
         }
+        when {
+            httpCode == 429 -> return "请求过于频繁，请稍后再试"
+            httpCode == 408 -> return "请求超时，请稍后重试"
+            httpCode != null && httpCode in 500..599 -> return "来源服务暂时不可用"
+        }
         if (default.contains("评论") && (httpCode == null || httpCode !in 200..299)) {
             return "评论链接错误，请检查网络"
         }

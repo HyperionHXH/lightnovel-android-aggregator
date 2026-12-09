@@ -180,7 +180,8 @@ struct CommentDraft {
     var media: [CommentMedia] = []
 }
 enum SourceFailure: Error, LocalizedError, Equatable {
-    case authentication(String), network(String), timeout, server(String), parsing(String), unsupported(String), rateLimited
+    case authentication(String), network(String), timeout, server(String), parsing(String), unsupported(String)
+    case rateLimited(retryAfter: TimeInterval?), temporaryServer(String, retryAfter: TimeInterval?)
     var errorDescription: String? {
         switch self {
         case .authentication(let s): return s.isEmpty ? "请先登录该来源" : s
@@ -188,6 +189,7 @@ enum SourceFailure: Error, LocalizedError, Equatable {
         case .timeout: return "请求超时，请稍后重试"
         case .server(let s), .parsing(let s), .unsupported(let s): return s
         case .rateLimited: return "请求过于频繁，请稍后再试"
+        case .temporaryServer(let message, _): return message
         }
     }
 }
