@@ -6,11 +6,11 @@
 
 Mixn 是面向个人账号的轻小说聚合阅读器，内置轻之国度（LK）与轻书架（LNS）两个来源。它把发现、搜索、书架、阅读进度和离线导出放在一个应用中，同时保持两站的登录态、接口协议和错误相互隔离。
 
-当前双端版本：**1.23.1 / 40**。
+当前双端版本：**1.23.2 / 41**。
 
-- 双端 Release：[v1.23.1](https://github.com/HyperionHXH/lightnovel-android-aggregator/releases/tag/v1.23.1)
-- Android APK：[Mixn-1.23.1.apk](https://github.com/HyperionHXH/lightnovel-android-aggregator/releases/download/v1.23.1/Mixn-1.23.1.apk)
-- iOS / iPadOS 15.0+：[未签名 IPA](https://github.com/HyperionHXH/lightnovel-android-aggregator/releases/download/v1.23.1/Mixn-iOS-1.23.1-Unsigned.ipa)、[SHA-256](https://github.com/HyperionHXH/lightnovel-android-aggregator/releases/download/v1.23.1/Mixn-iOS-1.23.1-Unsigned.ipa.sha256)、[构建来源](https://github.com/HyperionHXH/lightnovel-android-aggregator/releases/download/v1.23.1/Mixn-iOS-1.23.1-Unsigned.json)。普通 iPhone 需要签名后安装；升级前先备份，不要卸载旧版。[安装说明](docs/IOS.md)
+- 双端 Release：[v1.23.2](https://github.com/HyperionHXH/lightnovel-android-aggregator/releases/tag/v1.23.2)
+- Android APK：[Mixn-1.23.2.apk](https://github.com/HyperionHXH/lightnovel-android-aggregator/releases/download/v1.23.2/Mixn-1.23.2.apk)
+- iOS / iPadOS 15.0+：[未签名 IPA](https://github.com/HyperionHXH/lightnovel-android-aggregator/releases/download/v1.23.2/Mixn-iOS-1.23.2-Unsigned.ipa)、[SHA-256](https://github.com/HyperionHXH/lightnovel-android-aggregator/releases/download/v1.23.2/Mixn-iOS-1.23.2-Unsigned.ipa.sha256)、[构建来源](https://github.com/HyperionHXH/lightnovel-android-aggregator/releases/download/v1.23.2/Mixn-iOS-1.23.2-Unsigned.json)。普通 iPhone 需要签名后安装；升级前先备份，不要卸载旧版。[安装说明](docs/IOS.md)
 
 > 本项目是非官方客户端，不隶属于轻之国度或轻书架。请遵守两个站点的服务条款和内容版权要求，不要批量抓取、分发或商业使用站点内容。
 

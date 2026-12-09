@@ -2,13 +2,18 @@
 
 ## 产物是什么
 
-Mixn iOS 使用原生 SwiftUI / UIKit / WebKit，最低 iOS/iPadOS 15.0；应用 ID 为 `io.github.hyperionhxh.mixn`。当前与 Android 同为 `1.23.1 / 40`，两端使用同一标签联合发布。
+Mixn iOS 使用原生 SwiftUI / UIKit / WebKit，最低 iOS/iPadOS 15.0；应用 ID 为 `io.github.hyperionhxh.mixn`。当前与 Android 同为 `1.23.2 / 41`，两端使用同一标签联合发布。
 
-交付文件为 `Mixn-iOS-1.23.1-Unsigned.ipa`，另附 SHA-256 与构建来源 JSON。**未签名 IPA 不能直接安装到普通 iPhone，需先签名。** 它不在 App Store / TestFlight 分发，不含 Apple 账号、证书或站点会话，也不需要 JIT。
+交付文件为 `Mixn-iOS-1.23.2-Unsigned.ipa`，另附 SHA-256 与构建来源 JSON。**未签名 IPA 不能直接安装到普通 iPhone，需先签名。** 它不在 App Store / TestFlight 分发，不含 Apple 账号、证书或站点会话，也不需要 JIT。
 
 - GitHub Actions 的 artifact ZIP 是运输容器；先解开外层 ZIP，取得里面的 `.ipa`，不要把外层 ZIP 直接导入安装工具。
 - 正式 IPA 来自 iPhoneOS arm64 Release 构建；iOS Simulator `.app` 不能装到手机。
 - 模拟器、自动断言、截图和录屏只能证明对应测试场景；不是所有型号/系统/网站账号的保证。每次验收以精确提交、Actions run 和产物摘要为准。
+
+### 1.23.2 下载重试验收
+
+- [USB 验收构建 48315305183](https://github.com/HyperionHXH/lightnovel-android-aggregator/actions/runs/48315305183)，源码 `02e24e6`。独立验收包在 iPhone 6s Plus（iOS 15.8.3）通过 8 项检查：两来源各验证指定章节、恢复进度、跨卷切章和模拟限流后自动续下。未覆盖安装正式 IPA，未验证真实账号下载。
+- [联合发布 48319692587](https://github.com/HyperionHXH/lightnovel-android-aggregator/actions/runs/48319692587) 使用标签源码 `e899399`，与 USB 候选的应用源码相同。公开 APK 与 IPA 已重新下载，版本 `1.23.2 / 41`、摘要及 IPA 来源一致；APK 签名与 1.23.1 一致。该发布工作流未运行 iOS 模拟器巡检。
 
 ### 1.23.1 阅读体验验收
 
@@ -89,7 +94,7 @@ xcodebuild -project ios/Mixn.xcodeproj -scheme Mixn -configuration Release \
   -derivedDataPath build/ios/device CODE_SIGNING_ALLOWED=NO build
 python3 scripts/ios/package_ipa.py \
   --app build/ios/device/Build/Products/Release-iphoneos/Mixn.app \
-  --output build/ios/ipa/Mixn-iOS-1.23.1-Unsigned.ipa
+  --output build/ios/ipa/Mixn-iOS-1.23.2-Unsigned.ipa
 ```
 
 Windows 可运行 Android 和 USB 真机验收；iOS 原生编译与模拟器 XCTest/XCUITest 仍在 macOS 上执行。
@@ -106,7 +111,7 @@ gh run download <RUN_ID> -n mixn-ios-usb-acceptance -D <空的产物目录>
 python scripts/ios/run_usb_acceptance.py <产物目录> --source <完整提交SHA> --output <新证据目录> --install
 ```
 
-用安装了 `pymobiledevice3` 的 Python 和已配对、解锁的 USB iPhone 运行。Windows 工位复用 D 盘现有 USB 工具，不需要虚拟机。验收包采用 ad-hoc 签名，仅供已有兼容安装环境的测试机使用，不是 Apple 开发签名；普通设备先用原签名工具安装，再不带 `--install` 运行。脚本只操作独立验收 App，不卸载应用，也不操作正式 Mixn。证据包含源码提交、候选 IPA 摘要、设备系统、两个隔离来源的章节打开／进度恢复／跨卷切章结果和实屏截图；不代表真实账号或网站验收。
+用安装了 `pymobiledevice3` 的 Python 和已配对、解锁的 USB iPhone 运行。下载验收需要手机有可用网络接口，但使用隔离数据，不请求真实站点。Windows 工位复用 D 盘现有 USB 工具，不需要虚拟机。验收包的 ad-hoc 签名仅适用于已有兼容安装环境的测试机；普通设备先用原签名工具安装，再不带 `--install` 运行。脚本只操作独立验收 App，不卸载应用，也不操作正式 Mixn。证据包含源码提交、候选 IPA 摘要、系统版本、检查结果和实屏截图。
 
 首轮 USB 验收：[构建 48118523041](https://github.com/HyperionHXH/lightnovel-android-aggregator/actions/runs/48118523041)，源码 `0055472`。iPhone 6s Plus（iOS 15.8.3）通过 6 项阅读检查：轻之国度、轻书架各直接打开第 2 章、恢复段落位置、跨卷切到第 3 章。已核对验收包与实屏截图的 SHA-256；未覆盖安装正式 Mixn。
 
